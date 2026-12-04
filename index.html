@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>步履盲盒 · 城市散步盲盒生成器 | City Walk Blind Box</title>
+  <meta
+    name="description"
+    content="步履盲盒是一款治愈系城市散步盲盒生成器。按你的时长、天气、心情与预算，拆开专属街头漫游剧本、随机方向罗盘与四维微任务，打卡盖章并导出复古城市漫游纪念车票。"
+  />
+  <meta name="theme-color" content="#F6F2E9" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Subtle editorial paper grain SVG overlay -->
+  <svg class="paper-grain-svg" aria-hidden="true" focusable="false">
+    <filter id="paper-grain-filter">
+      <feTurbulence type="fractalNoise" baseFrequency="0.78" numOctaves="3" stitchTiles="stitch" />
+      <feColorMatrix type="saturate" values="0" />
+    </filter>
+    <rect width="100%" height="100%" filter="url(#paper-grain-filter)" />
+  </svg>
+
+  <div class="page-shell">
+    <!-- Masthead Header -->
+    <header class="masthead" role="banner">
+      <div class="masthead-top">
+        <div class="brand-lockup">
+          <span class="brand-cn">步履盲盒</span>
+          <span class="brand-divider" aria-hidden="true">/</span>
+          <span class="brand-en">CITY WALK BLIND BOX</span>
+        </div>
+        <div class="masthead-meta">
+          <span id="masthead-date" class="meta-mono">2026年12月4日</span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span id="masthead-issue" class="meta-mono">都市漫游刊</span>
+        </div>
+      </div>
+
+      <nav class="editorial-nav" aria-label="主导航">
+        <button
+          type="button"
+          id="nav-tab-generator"
+          class="nav-tab is-active"
+          data-view="generator"
+          aria-pressed="true"
+        >
+          今日盲盒
+        </button>
+        <button
+          type="button"
+          id="nav-tab-custom"
+          class="nav-tab"
+          data-view="custom"
+          aria-pressed="false"
+        >
+          私藏任务池
+          <span id="nav-custom-count" class="nav-count">0</span>
+        </button>
+        <button
+          type="button"
+          id="nav-tab-archive"
+          class="nav-tab"
+          data-view="archive"
+          aria-pressed="false"
+        >
+          漫游足迹
+          <span id="nav-archive-count" class="nav-count">0</span>
+        </button>
+      </nav>
+    </header>
+
+    <main id="main-content" class="main-content">
+      <!-- ==================== VIEW 1: 今日盲盒 ==================== -->
+      <div id="view-generator" class="view-panel is-active">
+        <!-- Editorial Intro -->
+        <section class="hero-intro" aria-labelledby="hero-heading">
+          <p class="editorial-kicker">URBAN SERENDIPITY GUIDE · 城市随机出逃指南</p>
+          <h1 id="hero-heading" class="hero-title">把这一小时，交给城市与偶然</h1>
+          <p class="hero-lead">
+            选好此刻的时长、天气、心境与预算，拆开一份专属于今天的街头漫游剧本——让罗盘决定第一脚迈向何处，在熟悉的街区里收集陌生的小确幸。
+          </p>
+        </section>
+
+        <!-- Configurator Section -->
+        <section id="configurator-section" class="configurator-section" aria-labelledby="config-heading">
+          <div class="section-bar">
+            <h2 id="config-heading" class="section-heading">01 · 设定此刻漫游条件</h2>
+            <button type="button" id="btn-random-config" class="text-action-btn">
+              <span aria-hidden="true">↻</span> 帮我盲选条件
+            </button>
+          </div>
+
+          <div class="config-grid">
+            <fieldset class="config-group">
+              <legend class="config-label">
+                <span class="config-num">A</span> 漫游时长
+              </legend>
+              <div id="opt-duration" class="option-list" role="radiogroup" aria-label="漫游时长"></div>
+            </fieldset>
+
+            <fieldset class="config-group">
+              <legend class="config-label">
+                <span class="config-num">B</span> 天气氛围
+              </legend>
+              <div id="opt-weather" class="option-list" role="radiogroup" aria-label="天气氛围"></div>
+            </fieldset>
+
+            <fieldset class="config-group">
+              <legend class="config-label">
+                <span class="config-num">C</span> 此刻心情
+              </legend>
+              <div id="opt-mood" class="option-list" role="radiogroup" aria-label="此刻心情"></div>
+            </fieldset>
+
+            <fieldset class="config-group">
+              <legend class="config-label">
+                <span class="config-num">D</span> 微小预算
+              </legend>
+              <div id="opt-budget" class="option-list" role="radiogroup" aria-label="微小预算"></div>
+            </fieldset>
+          </div>
+
+          <div class="unbox-cta-row">
+            <button type="button" id="btn-unbox" class="btn-primary-unbox">
+              <span class="btn-unbox-label">拆开今日散步盲盒</span>
+              <span class="btn-unbox-sub">OPEN TODAY'S WALK SCRIPT</span>
+            </button>
+            <p class="unbox-footnote">
+              内置 72 条精选原创漫游任务，自动融合你的私藏任务池并避开预算超支
+            </p>
+          </div>
+        </section>
+
+        <!-- Unboxing Envelope Ritual Transition -->
+        <section id="unboxing-stage" class="unboxing-stage" aria-live="polite" hidden>
+          <div class="sealed-envelope">
+            <div class="envelope-flap"></div>
+            <div class="envelope-body">
+              <span class="envelope-code">CITY WALK DISPATCH</span>
+              <p class="envelope-text">正在裁切今日纸质剧本与拨动罗盘…</p>
+              <span class="envelope-seal" aria-hidden="true">封缄</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Generated Walk Script Sheet -->
+        <section id="script-section" class="script-section" aria-labelledby="walk-title" hidden>
+          <article class="walk-sheet" id="walk-sheet-card">
+            <!-- Stamp Overlay (Visible when stamped) -->
+            <div id="walk-stamp-seal" class="walk-stamp-seal" aria-hidden="true">
+              <svg viewBox="0 0 120 120" class="stamp-svg" role="img" aria-label="漫游达成印章">
+                <rect x="7" y="7" width="106" height="106" rx="8" fill="none" stroke="currentColor" stroke-width="4" />
+                <rect x="14" y="14" width="92" height="92" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2" />
+                <text x="60" y="54" text-anchor="middle" font-family="'Noto Serif SC', serif" font-weight="700" font-size="25" letter-spacing="4" fill="currentColor">漫游</text>
+                <text x="60" y="84" text-anchor="middle" font-family="'Noto Serif SC', serif" font-weight="700" font-size="25" letter-spacing="4" fill="currentColor">达成</text>
+                <text x="60" y="101" text-anchor="middle" font-family="'IBM Plex Mono', monospace" font-size="8.5" letter-spacing="1.5" fill="currentColor" id="stamp-date-svg">2026.12.04</text>
+              </svg>
+            </div>
+
+            <!-- Script Masthead -->
+            <header class="sheet-header">
+              <div class="sheet-id-row">
+                <span id="walk-code" class="walk-code">WALK-2026-001</span>
+                <span id="walk-date-label" class="walk-date-label">2026年12月4日</span>
+                <button type="button" id="btn-redraw-all" class="btn-subtle-inline">
+                  <span aria-hidden="true">↻</span> 换一盒新剧本
+                </button>
+              </div>
+              <h2 id="walk-title" class="walk-title">《在树影晃动的街角慢走》</h2>
+              <div id="walk-condition-tags" class="condition-tags" aria-label="本次漫游条件"></div>
+            </header>
+
+            <!-- Compass & Atmosphere Editorial Strip -->
+            <div class="compass-atmosphere-band">
+              <div class="compass-panel">
+                <div class="compass-visual-wrap">
+                  <svg
+                    id="compass-svg"
+                    class="compass-svg"
+                    viewBox="0 0 180 180"
+                    role="img"
+                    aria-label="随机出发方向罗盘"
+                  >
+                    <!-- Outer editorial ring -->
+                    <circle cx="90" cy="90" r="82" fill="#F6F2E9" stroke="#C6BCAA" stroke-width="1" />
+                    <circle cx="90" cy="90" r="74" fill="none" stroke="#DDD6C7" stroke-width="1" stroke-dasharray="2 4" />
+                    <circle cx="90" cy="90" r="52" fill="none" stroke="#DDD6C7" stroke-width="0.75" />
+
+                    <!-- Cardinal ticks -->
+                    <g stroke="#8E867B" stroke-width="1">
+                      <line x1="90" y1="10" x2="90" y2="18" stroke="#1E1D1A" stroke-width="1.5" />
+                      <line x1="90" y1="162" x2="90" y2="170" />
+                      <line x1="10" y1="90" x2="18" y2="90" />
+                      <line x1="162" y1="90" x2="170" y2="90" />
+                      <!-- Ordinal ticks -->
+                      <line x1="146.5" y1="33.5" x2="141.5" y2="38.5" />
+                      <line x1="146.5" y1="146.5" x2="141.5" y2="141.5" />
+                      <line x1="33.5" y1="146.5" x2="38.5" y2="141.5" />
+                      <line x1="33.5" y1="33.5" x2="38.5" y2="38.5" />
+                    </g>
+
+                    <!-- Cardinal Letters -->
+                    <text x="90" y="31" text-anchor="middle" class="compass-cardinal is-north">N</text>
+                    <text x="153" y="94" text-anchor="middle" class="compass-cardinal">E</text>
+                    <text x="90" y="157" text-anchor="middle" class="compass-cardinal">S</text>
+                    <text x="27" y="94" text-anchor="middle" class="compass-cardinal">W</text>
+
+                    <!-- Rotating Needle Group -->
+                    <g id="compass-needle-group" class="compass-needle-group">
+                      <!-- North / Heading Pointer (Terracotta) -->
+                      <polygon points="90,26 96,90 90,82 84,90" fill="#C85A32" />
+                      <!-- Tail Pointer (Ink) -->
+                      <polygon points="90,148 95,90 90,98 85,90" fill="#645E55" opacity="0.65" />
+                      <!-- Center brass/linen pin -->
+                      <circle cx="90" cy="90" r="6" fill="#FBF9F4" stroke="#1E1D1A" stroke-width="1.5" />
+                      <circle cx="90" cy="90" r="2" fill="#C85A32" />
+                    </g>
+                  </svg>
+                </div>
+
+                <div class="compass-copy">
+                  <span class="micro-label">DEPARTURE BEARING · 起步方向</span>
+                  <p id="compass-directive" class="compass-directive">先向 东南偏东 128° 走 350 米</p>
+                  <div class="compass-meta-row">
+                    <span id="compass-degree-text" class="meta-mono">方位角 128°</span>
+                    <button type="button" id="btn-respin-compass" class="text-action-btn">
+                      <span aria-hidden="true">↻</span> 遇墙绕行 · 重新拨盘
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="atmosphere-panel">
+                <div class="spec-item">
+                  <span class="micro-label">RECOMMENDED BGM · 推荐听觉氛围</span>
+                  <p id="walk-bgm" class="spec-value">日系 City Pop 轻快慢板 · 原声木吉他</p>
+                </div>
+                <div class="spec-item">
+                  <span class="micro-label">ESTIMATED PACE · 预估步数</span>
+                  <p id="walk-steps" class="spec-value meta-mono">约 2,800 步</p>
+                </div>
+                <div class="spec-item">
+                  <span class="micro-label">FIELD NOTE · 起步提示</span>
+                  <p id="walk-start-tip" class="spec-tip">把手机调成静音放进深口袋，只按呼吸的节奏迈步。</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4-Step Mission Checklist -->
+            <div class="tasks-block">
+              <div class="tasks-header">
+                <div>
+                  <span class="micro-label">FOUR-STAGE MISSION · 今日四维微任务</span>
+                  <h3 class="tasks-heading">按顺手节奏完成，不合适随时单独重抽</h3>
+                </div>
+                <div class="progress-readout">
+                  <span id="progress-label" class="progress-label">已完成 0 / 4</span>
+                  <div class="progress-track" aria-hidden="true">
+                    <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+                  </div>
+                </div>
+              </div>
+
+              <ol id="task-list" class="task-list"></ol>
+            </div>
+
+            <!-- Field Note & Stamp Footer -->
+            <div class="note-and-seal-block">
+              <div class="note-header">
+                <label for="walk-note-input" class="micro-label">
+                  STREET FIELD NOTE · 今日路遇笔记
+                </label>
+                <span id="note-save-status" class="note-save-status">自动暂存</span>
+              </div>
+              <textarea
+                id="walk-note-input"
+                class="walk-note-input"
+                rows="3"
+                maxlength="240"
+                placeholder="记下刚才路过的一只三花猫、某个好听的店名，或者一阵突然吹来的桂花风……（会印在你的纪念车票上）"
+              ></textarea>
+
+              <div class="sheet-actions">
+                <button type="button" id="btn-finish-walk" class="btn-stamp-action">
+                  结束这次漫游 · 盖章存档
+                </button>
+                <button type="button" id="btn-preview-ticket" class="btn-secondary-editorial">
+                  生成复古漫游车票 (PNG)
+                </button>
+              </div>
+            </div>
+          </article>
+        </section>
+      </div>
+
+      <!-- ==================== VIEW 2: 私藏任务池 ==================== -->
+      <section id="view-custom" class="view-panel" aria-labelledby="custom-heading" hidden>
+        <div class="view-intro">
+          <p class="editorial-kicker">PERSONAL CURATION · 你的私人漫游彩蛋</p>
+          <h2 id="custom-heading" class="view-title">私藏任务池</h2>
+          <p class="view-lead">
+            把你在城市里偏爱的小仪式放进盲盒。当你开启符合对应预算与维度的散步盲盒时，它们会自动参与抽取，在某一天重新与你相遇。
+          </p>
+        </div>
+
+        <div class="custom-layout">
+          <form id="custom-task-form" class="custom-form" novalidate>
+            <h3 class="form-title">写入一条新私藏任务</h3>
+
+            <div class="form-field">
+              <label for="custom-task-title" class="field-label">任务标题 <span class="required-mark">*</span></label>
+              <input
+                type="text"
+                id="custom-task-title"
+                class="editorial-input"
+                maxlength="60"
+                required
+                placeholder="例如：去街角那家老式书报亭买一本过期杂志"
+              />
+            </div>
+
+            <div class="form-field">
+              <label for="custom-task-detail" class="field-label">行动小提示（选填）</label>
+              <textarea
+                id="custom-task-detail"
+                class="editorial-textarea"
+                rows="3"
+                maxlength="140"
+                placeholder="补充一点画面感或具体做法，比如“顺便在门前梧桐树下翻完前五页”"
+              ></textarea>
+            </div>
+
+            <div class="form-row-two">
+              <div class="form-field">
+                <label for="custom-task-category" class="field-label">所属维度</label>
+                <select id="custom-task-category" class="editorial-select">
+                  <option value="observe">01 · 发现观察</option>
+                  <option value="sensory">02 · 感官体验</option>
+                  <option value="interact">03 · 微消费与彩蛋</option>
+                  <option value="ritual">04 · 结尾仪式</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="custom-task-budget" class="field-label">适用预算</label>
+                <select id="custom-task-budget" class="editorial-select">
+                  <option value="0">0 元白嫖（全档可用）</option>
+                  <option value="20">20 元小确幸</option>
+                  <option value="50">50 元微奢</option>
+                </select>
+              </div>
+            </div>
+
+            <button type="submit" id="btn-add-custom-task" class="btn-stamp-action full-width">
+              放进我的散步盲盒
+            </button>
+          </form>
+
+          <div class="custom-list-wrap">
+            <div class="section-bar">
+              <h3 class="section-heading">已收录的私藏任务</h3>
+              <span id="pool-summary-text" class="meta-mono">内置 72 条 · 私藏 0 条</span>
+            </div>
+            <ul id="custom-task-list" class="custom-task-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: 漫游足迹档案 ==================== -->
+      <section id="view-archive" class="view-panel" aria-labelledby="archive-heading" hidden>
+        <div class="view-intro">
+          <p class="editorial-kicker">WALKING LOGBOOK · 城市步履档案</p>
+          <h2 id="archive-heading" class="view-title">漫游足迹</h2>
+          <p class="view-lead">
+            每一次盖章结束的散步都会静静留在这里。你可以随时重温当时的路遇笔记，或重新导出那一天专属的复古纪念车票。
+          </p>
+        </div>
+
+        <div class="stats-strip" aria-label="漫游统计">
+          <div class="stat-cell">
+            <span class="micro-label">TOTAL WALKS · 累计漫游</span>
+            <p class="stat-number"><span id="stat-total-walks">0</span><small>次</small></p>
+          </div>
+          <div class="stat-cell">
+            <span class="micro-label">COMPLETED TASKS · 累计任务</span>
+            <p class="stat-number"><span id="stat-total-tasks">0</span><small>项</small></p>
+          </div>
+          <div class="stat-cell">
+            <span class="micro-label">ESTIMATED STEPS · 累计约走</span>
+            <p class="stat-number"><span id="stat-total-steps">0</span><small>步</small></p>
+          </div>
+          <div class="stat-cell">
+            <span class="micro-label">FIELD NOTES · 路遇笔记</span>
+            <p class="stat-number"><span id="stat-total-notes">0</span><small>篇</small></p>
+          </div>
+        </div>
+
+        <div id="archive-list" class="archive-list"></div>
+      </section>
+    </main>
+
+    <!-- Editorial Footer -->
+    <footer class="editorial-footer" role="contentinfo">
+      <div class="footer-inner">
+        <p class="footer-brand">步履盲盒 · City Walk Blind Box</p>
+        <p class="footer-note">所有漫游记录与私藏任务均保存在本地浏览器中 · 愿你在熟悉街区里，常有微小奇遇。</p>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Ticket Export Preview Modal -->
+  <div
+    id="ticket-modal"
+    class="modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="ticket-modal-title"
+    hidden
+  >
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <span class="micro-label">SOUVENIR TICKET · 复古漫游纪念票根</span>
+          <h3 id="ticket-modal-title" class="modal-title">今日城市漫游车票</h3>
+        </div>
+        <button
+          type="button"
+          id="btn-close-ticket-modal"
+          class="modal-close-btn"
+          aria-label="关闭车票预览"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="ticket-canvas-stage">
+        <canvas
+          id="ticket-canvas"
+          width="880"
+          height="1280"
+          aria-label="城市漫游纪念车票预览图"
+        ></canvas>
+      </div>
+
+      <div class="modal-footer">
+        <p class="modal-hint">高清 880×1280 复古票根 PNG，适合存图留念或分享。</p>
+        <div class="modal-actions">
+          <button type="button" id="btn-download-ticket" class="btn-stamp-action">
+            下载高清车票 PNG
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Subtle Editorial Toast -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

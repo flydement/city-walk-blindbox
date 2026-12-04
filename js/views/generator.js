@@ -1,0 +1,716 @@
+/**
+ * 步履盲盒 · 今日盲盒视图
+ * 首屏、盲盒、条件配置器、开盒仪式与漫游剧本。
+ */
+import {
+  $,
+  icon,
+  escapeHtml,
+  pickRandom,
+  formatClock,
+  formatDurationCN,
+  formatNumber,
+  dateKey,
+  prefersReducedMotion,
+  haptic,
+  sleep,
+} from '../utils.js';
+import { state, persist } from '../store.js';
+import { CONFIG_OPTIONS, TASK_CATEGORIES, TASK_LIBRARY } from '../data.js';
+import {
+  createWalkScript,
+  createDailyWalkScript,
+  rerollTask,
+  generateCompassData,
+  getOptionMeta,
+  getCategoryMeta,
+} from '../matcher.js';
+import { createCompass, startLiveHeading, stopLiveHeading, isLiveHeadingActive, angleDelta } from '../compass.js';
+import { createTimer } from '../timer.js';
+import { detectCurrentWeather, weatherByTime } from '../weather.js';
+import { boxArtSvg } from '../boxart.js';
+import { showToast, confirmDialog } from '../ui.js';
+import { openTicketModal } from '../ticket-modal.js';
+
+const OPTION_ICONS = {
+  duration: { '15m': 'timer', '30m': 'clock', '60m': 'clock', halfday: 'calendar' },
+  weather: { sunny: 'sun', cloudy: 'cloud', rainy: 'rain', sunset: 'sunset', night: 'moon' },
+  mood: { blank: 'wind', inspire: 'bulb', introvert: 'eye', curious: 'search', unwind: 'leaf' },
+  budget: { '0': 'footprints', '20': 'coffee', '50': 'gift' },
+};
+
+const PLANNED_MINUTES = { '15m': 15, '30m': 30, '60m': 60, halfday: 240 };
+const RING_LENGTH = 238.76;
+
+let compass = null;
+let liveHeading = null;
+let countdownTimer = null;
+
+const timer = createTimer({
+  onTick: (sec, targetSec) => {
+    updateTimerUI(sec, targetSec);
+    // 计时进行中每 10 秒落一次盘，刷新页面不丢进度
+    if (timer.running && state.activeWalk && Math.floor(sec) % 10 === 0) {
+      state.activeWalk.elapsedSec = Math.floor(sec);
+      persist.activeWalk();
+    }
+  },
+  onReach: () => {
+    haptic([30, 60, 30]);
+    showToast('到计划的时长了，慢慢走回去就好', { iconName: 'timer', duration: 4200 });
+  },
+});
+
+// ============================================================================
+// 挂载
+// ============================================================================
+export function mountGenerator() {
+  $$boxArt();
+  renderConfigurator();
+  renderDailyState();
+  bindConfigurator();
+  bindScript();
+  bindDaily();
+
+  const countEl = $('#hero-task-count');
+  if (countEl) countEl.textContent = String(TASK_LIBRARY.length);
+
+  if (state.activeWalk) {
+    renderWalkScript({ animateCompass: false, animateStamp: false });
+  } else {
+    $('#script-section').hidden = true;
+  }
+
+  startDailyCountdown();
+}
+
+/** 外部数据变更（导入备份、清空数据）后刷新整个视图 */
+export function refreshGenerator() {
+  renderConfigurator();
+  renderDailyState();
+  if (state.activeWalk) {
+    renderWalkScript({ animateCompass: false, animateStamp: false });
+  } else {
+    $('#script-section').hidden = true;
+  }
+}
+
+function $$boxArt() {
+  document.querySelectorAll('.js-box-art').forEach((node, index) => {
+    node.innerHTML = boxArtSvg(`box${index}`);
+  });
+}
+
+// ============================================================================
+// 配置器
+// ============================================================================
+function renderConfigurator() {
+  Object.keys(CONFIG_OPTIONS).forEach((groupKey) => {
+    const container = $(`#opt-${groupKey}`);
+    if (!container) return;
+    container.innerHTML = CONFIG_OPTIONS[groupKey]
+      .map((opt) => {
+        const selected = state.config[groupKey] === opt.id;
+        const iconName = (OPTION_ICONS[groupKey] && OPTION_ICONS[groupKey][opt.id]) || 'sparkles';
+        return `
+          <button
+            type="button"
+            id="opt-${groupKey}-${opt.id}"
+            class="option-btn${selected ? ' is-selected' : ''}"
+            role="radio"
+            aria-checked="${selected}"
+            data-group="${groupKey}"
+            data-value="${opt.id}"
+          >
+            <span class="option-btn-title">${icon(iconName)}${escapeHtml(opt.label)}</span>
+            ${opt.sub ? `<span class="option-btn-sub">${escapeHtml(opt.sub)}</span>` : ''}
+          </button>`;
+      })
+      .join('');
+  });
+  renderSummary();
+}
+
+function renderSummary() {
+  const el = $('#config-summary');
+  if (!el) return;
+  const labels = ['duration', 'weather', 'mood', 'budget'].map((key) => getOptionMeta(key, state.config[key]).label);
+  // 每项单独包一层不折行，窄屏时只在分隔点换行
+  el.innerHTML = `已选：<strong>${labels.map((label) => `<span>${escapeHtml(label)}</span>`).join(' · ')}</strong>`;
+}
+
+function randomizeConfig({ silent = false } = {}) {
+  Object.keys(CONFIG_OPTIONS).forEach((groupKey) => {
+    const picked = pickRandom(CONFIG_OPTIONS[groupKey]);
+    if (picked) state.config[groupKey] = picked.id;
+  });
+  renderConfigurator();
+  if (!silent) showToast('已为你随机搭配漫游条件', { iconName: 'dice' });
+}
+
+function bindConfigurator() {
+  const section = $('#configurator');
+  section?.addEventListener('click', (event) => {
+    const btn = event.target.closest('.option-btn');
+    if (!btn) return;
+    const { group, value } = btn.dataset;
+    if (!group || !value || state.config[group] === value) return;
+    state.config[group] = value;
+    haptic(8);
+    renderConfigurator();
+  });
+
+  $('#btn-random-config')?.addEventListener('click', () => randomizeConfig());
+  $('#btn-auto-weather')?.addEventListener('click', handleAutoWeather);
+
+  $('#btn-unbox')?.addEventListener('click', () => unbox());
+  $('#btn-unbox-footer')?.addEventListener('click', () => unbox());
+  $('#blind-box')?.addEventListener('click', () => unbox());
+  $('#btn-quick-random')?.addEventListener('click', () => {
+    randomizeConfig({ silent: true });
+    unbox();
+  });
+}
+
+async function handleAutoWeather() {
+  const btn = $('#btn-auto-weather');
+  if (!btn || btn.classList.contains('is-loading')) return;
+  btn.classList.add('is-loading');
+
+  try {
+    const result = await detectCurrentWeather();
+    state.config.weather = result.id;
+    state.weatherInfo = result;
+    renderConfigurator();
+    const meta = getOptionMeta('weather', result.id);
+    const temp = result.tempC !== null ? ` · ${result.tempC}°C` : '';
+    showToast(`已按此刻天气选择：${meta.label}${temp}`, { iconName: OPTION_ICONS.weather[result.id], duration: 3600 });
+  } catch {
+    const byTime = weatherByTime();
+    if (byTime.id && byTime.id !== state.config.weather) {
+      state.config.weather = byTime.id;
+      renderConfigurator();
+      showToast(`拿不到定位，已按时间选择：${getOptionMeta('weather', byTime.id).label}`, { iconName: 'info' });
+    } else {
+      showToast('拿不到定位和实时天气，手动选一个吧', { iconName: 'info' });
+    }
+  } finally {
+    btn.classList.remove('is-loading');
+  }
+}
+
+// ============================================================================
+// 每日限定盒
+// ============================================================================
+function renderDailyState() {
+  const btn = $('#btn-daily-box');
+  if (!btn) return;
+  const opened = state.daily.lastOpenedKey === dateKey();
+  btn.querySelector('span').textContent = opened ? '重温今日限定' : '拆今日限定';
+}
+
+function updateCountdown() {
+  const el = $('#daily-countdown');
+  if (!el) return;
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const diff = Math.max(0, Math.floor((next - now) / 1000));
+  const h = String(Math.floor(diff / 3600)).padStart(2, '0');
+  const m = String(Math.floor((diff % 3600) / 60)).padStart(2, '0');
+  const s = String(diff % 60).padStart(2, '0');
+  el.textContent = `距下一盒 ${h}:${m}:${s}`;
+}
+
+function startDailyCountdown() {
+  window.clearInterval(countdownTimer);
+  updateCountdown();
+  countdownTimer = window.setInterval(updateCountdown, 1000);
+}
+
+function bindDaily() {
+  $('#btn-daily-box')?.addEventListener('click', async () => {
+    if (state.isUnboxing) return;
+    if (!(await confirmDiscardProgress())) return;
+    unbox({ daily: true });
+  });
+}
+
+// ============================================================================
+// 开盒
+// ============================================================================
+function hasUnsavedProgress() {
+  const walk = state.activeWalk;
+  if (!walk || walk.stamped) return false;
+  return walk.tasks.some((t) => t.done) || Boolean(walk.note && walk.note.trim());
+}
+
+async function confirmDiscardProgress() {
+  if (!hasUnsavedProgress()) return true;
+  return confirmDialog({
+    title: '换一盒新剧本？',
+    message: '当前这盒还有没盖章存档的进度（已勾选的任务或笔记），换盒后会被覆盖。',
+    confirmText: '换一盒',
+    danger: true,
+  });
+}
+
+async function unbox({ daily = false } = {}) {
+  if (state.isUnboxing) return;
+  state.isUnboxing = true;
+
+  const key = dateKey();
+  const walk = daily ? createDailyWalkScript(key) : createWalkScript(state.config);
+  if (daily) {
+    state.daily.lastOpenedKey = key;
+    persist.daily();
+    renderDailyState();
+  }
+
+  const reveal = () => {
+    state.activeWalk = walk;
+    persist.activeWalk();
+    renderWalkScript({ animateCompass: true, animateStamp: false });
+    const section = $('#script-section');
+    section?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    showToast(`已拆开 ${walk.code}，出发吧！`, { iconName: 'box' });
+  };
+
+  const overlay = $('#unbox-overlay');
+  const stage = overlay ? overlay.querySelector('.blind-box--stage') : null;
+
+  if (!overlay || !stage || prefersReducedMotion()) {
+    reveal();
+    state.isUnboxing = false;
+    return;
+  }
+
+  overlay.hidden = false;
+  stage.classList.remove('is-open', 'is-shaking');
+  await sleep(80);
+  stage.classList.add('is-shaking');
+  haptic([12, 40, 12, 40, 12]);
+  await sleep(640);
+  stage.classList.remove('is-shaking');
+  stage.classList.add('is-open');
+  await sleep(900);
+
+  reveal();
+  overlay.classList.add('is-leaving');
+  await sleep(360);
+  overlay.hidden = true;
+  overlay.classList.remove('is-leaving');
+  stage.classList.remove('is-open');
+  state.isUnboxing = false;
+}
+
+// ============================================================================
+// 剧本渲染
+// ============================================================================
+function plannedSec(durationId) {
+  return (PLANNED_MINUTES[durationId] || 30) * 60;
+}
+
+function plannedLabel(durationId) {
+  return getOptionMeta('duration', durationId).label;
+}
+
+function renderWalkScript({ animateCompass = false, animateStamp = false } = {}) {
+  const section = $('#script-section');
+  const walk = state.activeWalk;
+  if (!section) return;
+  if (!walk) {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+
+  $('#walk-code').textContent = walk.code;
+  $('#walk-date').textContent = walk.dateStr;
+  $('#walk-title').textContent = `《${walk.title}》`;
+  $('#walk-daily-badge').hidden = !walk.daily;
+
+  $('#walk-tags').innerHTML = ['duration', 'weather', 'mood', 'budget']
+    .map((key) => {
+      const meta = getOptionMeta(key, walk.config[key]);
+      const iconName = (OPTION_ICONS[key] && OPTION_ICONS[key][meta.id]) || 'sparkles';
+      return `<span class="tag">${icon(iconName)}${escapeHtml(meta.label)}</span>`;
+    })
+    .join('');
+
+  if (!compass) compass = createCompass($('#compass-mount'));
+  compass.setTarget(walk.compass.degree, animateCompass);
+  updateCompassCopy();
+
+  $('#walk-bgm').textContent = walk.bgm;
+  $('#walk-steps').textContent = `约 ${formatNumber(walk.estimatedSteps)} 步`;
+  $('#walk-tip').textContent = walk.startTip;
+
+  timer.pause();
+  timer.setTarget(plannedSec(walk.config.duration));
+  timer.setElapsed(walk.elapsedSec || 0);
+  updateTimerButton();
+
+  renderTasks();
+  renderNote();
+  renderStamp({ animate: animateStamp });
+  updateFinishButton();
+
+  if (liveHeading !== null) updateLiveHint();
+}
+
+function updateCompassCopy() {
+  const walk = state.activeWalk;
+  if (!walk) return;
+  $('#compass-directive').textContent = `先向 ${walk.compass.directionName} ${walk.compass.degree}° 走 ${walk.compass.distance} 米`;
+}
+
+function renderTasks() {
+  const walk = state.activeWalk;
+  const list = $('#task-list');
+  if (!walk || !list) return;
+
+  list.innerHTML = walk.tasks
+    .map((task, idx) => {
+      const cat = getCategoryMeta(task.category);
+      const checkId = `task-check-${idx}`;
+      return `
+        <li class="task-item${task.done ? ' is-done' : ''}" data-task-index="${idx}">
+          <input
+            type="checkbox"
+            id="${checkId}"
+            class="task-check"
+            data-task-index="${idx}"
+            ${task.done ? 'checked' : ''}
+            aria-label="完成任务：${escapeHtml(task.title)}"
+          />
+          <div class="task-body">
+            <div class="task-meta-line">
+              <span class="task-category-tag">${cat.index} · ${escapeHtml(cat.name)}</span>
+              ${task.isCustom ? '<span class="task-custom-badge">我的私藏</span>' : ''}
+            </div>
+            <label for="${checkId}" class="task-title">${escapeHtml(task.title)}</label>
+            <p class="task-desc">${escapeHtml(task.desc)}</p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-quiet btn-sm task-reroll"
+            data-reroll-index="${idx}"
+            aria-label="换一条${escapeHtml(cat.name)}任务"
+          >
+            ${icon('refresh')}<span>换一条</span>
+          </button>
+        </li>`;
+    })
+    .join('');
+
+  updateProgress();
+}
+
+function updateProgress() {
+  const walk = state.activeWalk;
+  if (!walk) return;
+  const done = walk.tasks.filter((t) => t.done).length;
+  const total = walk.tasks.length || 1;
+  $('#progress-label').textContent = `已完成 ${done} / ${walk.tasks.length}`;
+  $('#progress-fill').style.width = `${Math.round((done / total) * 100)}%`;
+}
+
+function renderNote() {
+  const walk = state.activeWalk;
+  const input = $('#walk-note');
+  if (!walk || !input) return;
+  if (input.value !== (walk.note || '')) input.value = walk.note || '';
+}
+
+function renderStamp({ animate = false } = {}) {
+  const walk = state.activeWalk;
+  const stamp = $('#walk-stamp');
+  const slot = $('#stamp-slot');
+  if (!walk || !stamp || !slot) return;
+
+  $('#stamp-date-svg').textContent = walk.stampDateStr;
+  stamp.classList.remove('is-visible', 'is-stamping');
+  void stamp.offsetWidth; // 重排以便重新播放动画
+
+  if (walk.stamped) {
+    stamp.classList.add('is-visible');
+    slot.classList.add('is-stamped');
+    if (animate) stamp.classList.add('is-stamping');
+  } else {
+    slot.classList.remove('is-stamped');
+  }
+}
+
+function updateFinishButton() {
+  const walk = state.activeWalk;
+  const btn = $('#btn-finish-walk');
+  if (!walk || !btn) return;
+  btn.querySelector('span').textContent = walk.stamped ? '已盖章存档 · 更新足迹记录' : '结束这次漫游 · 盖章存档';
+}
+
+function updateTimerUI(sec, targetSec) {
+  const text = $('#timer-text');
+  if (text) text.textContent = formatClock(sec);
+
+  const ratio = targetSec > 0 ? Math.min(1, sec / targetSec) : 0;
+  const ring = $('#timer-ring-fill');
+  if (ring) ring.style.strokeDashoffset = String(RING_LENGTH * (1 - ratio));
+
+  const walk = state.activeWalk;
+  const caption = $('#timer-caption');
+  const card = $('.timer-card');
+  if (!walk || !caption || !card) return;
+
+  const reached = targetSec > 0 && sec >= targetSec;
+  card.classList.toggle('is-done', reached);
+  caption.textContent = reached
+    ? `已到计划的 ${plannedLabel(walk.config.duration)}，慢慢走回去就好`
+    : sec < 1
+      ? `计划 ${plannedLabel(walk.config.duration)} · 走到哪算哪`
+      : `计划 ${plannedLabel(walk.config.duration)} · 已走 ${formatDurationCN(sec)}`;
+}
+
+function updateTimerButton() {
+  const btn = $('#btn-timer-toggle');
+  if (!btn) return;
+  btn.innerHTML = timer.running
+    ? `${icon('pause')}<span>暂停</span>`
+    : `${icon('play')}<span>${timer.elapsed > 0 ? '继续计时' : '开始计时'}</span>`;
+}
+
+function saveElapsed() {
+  const walk = state.activeWalk;
+  if (!walk) return;
+  walk.elapsedSec = Math.floor(timer.elapsed);
+  persist.activeWalk();
+}
+
+// ============================================================================
+// 剧本交互
+// ============================================================================
+function syncToArchive() {
+  const walk = state.activeWalk;
+  if (!walk || !walk.stamped) return;
+  const idx = state.archive.findIndex((item) => item.id === walk.id);
+  const snapshot = JSON.parse(JSON.stringify(walk));
+  if (idx >= 0) state.archive[idx] = snapshot;
+  else state.archive.unshift(snapshot);
+  persist.archive();
+}
+
+function sealWalk({ auto = false } = {}) {
+  const walk = state.activeWalk;
+  if (!walk) return;
+  const wasStamped = walk.stamped;
+
+  timer.pause();
+  walk.elapsedSec = Math.floor(timer.elapsed);
+  updateTimerButton();
+
+  walk.stamped = true;
+  walk.stampedAt = walk.stampedAt || new Date().toISOString();
+  persist.activeWalk();
+  syncToArchive();
+
+  renderStamp({ animate: !wasStamped });
+  updateFinishButton();
+
+  if (!wasStamped) {
+    haptic([24, 50, 24]);
+    showToast(
+      auto ? '四项任务全部完成！已盖下「漫游达成」印章并存入足迹' : '已盖下「漫游达成」印章，存入漫游足迹',
+      { iconName: 'stamp', duration: 3600 }
+    );
+  } else {
+    showToast('已将最新打卡与路遇笔记同步至漫游足迹', { iconName: 'check' });
+  }
+}
+
+function toggleTask(index, checked) {
+  const walk = state.activeWalk;
+  const task = walk && walk.tasks[index];
+  if (!task) return;
+
+  task.done = checked;
+  task.doneAt = checked ? new Date().toISOString() : null;
+  persist.activeWalk();
+
+  const item = document.querySelector(`.task-item[data-task-index="${index}"]`);
+  item?.classList.toggle('is-done', checked);
+  updateProgress();
+  haptic(checked ? 14 : 6);
+
+  if (walk.tasks.every((t) => t.done) && !walk.stamped) {
+    sealWalk({ auto: true });
+  } else {
+    syncToArchive();
+  }
+}
+
+function handleReroll(index) {
+  const walk = state.activeWalk;
+  if (!walk) return;
+  const replacement = rerollTask(walk, index);
+  if (!replacement) return;
+
+  walk.tasks[index] = replacement;
+  persist.activeWalk();
+  syncToArchive();
+  renderTasks();
+
+  const item = document.querySelector(`.task-item[data-task-index="${index}"]`);
+  if (item) {
+    item.classList.add('is-swapping');
+    window.setTimeout(() => item.classList.remove('is-swapping'), 420);
+  }
+  haptic(10);
+  showToast('已为你换上一条新的微任务', { iconName: 'refresh' });
+}
+
+function handleRespin() {
+  const walk = state.activeWalk;
+  if (!walk) return;
+  walk.compass = generateCompassData(walk.config.duration, walk.compass.degree);
+  persist.activeWalk();
+  syncToArchive();
+
+  compass?.setTarget(walk.compass.degree, true);
+  updateCompassCopy();
+  if (liveHeading !== null) updateLiveHint();
+  haptic(12);
+  showToast(`罗盘已转向 ${walk.compass.directionName} ${walk.compass.degree}°`, { iconName: 'compass' });
+}
+
+function bindScript() {
+  const list = $('#task-list');
+  list?.addEventListener('change', (event) => {
+    const check = event.target.closest('.task-check');
+    if (!check) return;
+    toggleTask(Number(check.dataset.taskIndex), check.checked);
+  });
+  list?.addEventListener('click', (event) => {
+    const btn = event.target.closest('.task-reroll');
+    if (!btn) return;
+    handleReroll(Number(btn.dataset.rerollIndex));
+  });
+
+  $('#btn-respin-compass')?.addEventListener('click', handleRespin);
+  $('#btn-live-compass')?.addEventListener('click', toggleLiveCompass);
+
+  $('#btn-timer-toggle')?.addEventListener('click', () => {
+    if (!state.activeWalk) return;
+    if (timer.running) {
+      timer.pause();
+      saveElapsed();
+      syncToArchive();
+    } else {
+      timer.start();
+    }
+    updateTimerButton();
+  });
+  $('#btn-timer-reset')?.addEventListener('click', () => {
+    if (!state.activeWalk) return;
+    timer.reset(0);
+    saveElapsed();
+    syncToArchive();
+    updateTimerButton();
+    showToast('计时已重置', { iconName: 'timer' });
+  });
+
+  let noteTimer = null;
+  $('#walk-note')?.addEventListener('input', (event) => {
+    const walk = state.activeWalk;
+    if (!walk) return;
+    walk.note = event.target.value;
+    persist.activeWalk();
+    syncToArchive();
+
+    const status = $('#note-status');
+    if (status) {
+      status.textContent = '已自动保存';
+      status.classList.add('is-saved');
+      window.clearTimeout(noteTimer);
+      noteTimer = window.setTimeout(() => {
+        status.textContent = '自动暂存';
+        status.classList.remove('is-saved');
+      }, 1600);
+    }
+  });
+
+  $('#btn-finish-walk')?.addEventListener('click', () => sealWalk());
+  $('#btn-preview-ticket')?.addEventListener('click', () => openTicketModal(state.activeWalk));
+  $('#btn-redraw-all')?.addEventListener('click', async () => {
+    if (state.isUnboxing) return;
+    if (!(await confirmDiscardProgress())) return;
+    unbox();
+  });
+}
+
+// ============================================================================
+// 实景罗盘
+// ============================================================================
+function toggleLiveCompass() {
+  if (isLiveHeadingActive()) {
+    stopLive();
+    return;
+  }
+  const btn = $('#btn-live-compass');
+  if (btn) {
+    btn.setAttribute('aria-pressed', 'true');
+    btn.querySelector('span').textContent = '关闭实景';
+  }
+
+  startLiveHeading({
+    onHeading: (deg) => {
+      if (liveHeading === null) {
+        compass?.setLive(true);
+        showToast('实景罗盘已开启：转动身体，让 ▲ 对准红色指针', { iconName: 'target', duration: 4200 });
+      }
+      liveHeading = deg;
+      compass?.setHeading(deg);
+      updateLiveHint();
+    },
+    onError: (code) => {
+      stopLive();
+      const message =
+        code === 'denied'
+          ? '没有获得方向传感器的权限'
+          : code === 'unsupported'
+            ? '当前设备不支持方向传感器'
+            : '没有检测到方向传感器，试试在手机上打开';
+      showToast(message, { iconName: 'info' });
+    },
+  });
+}
+
+function stopLive() {
+  stopLiveHeading();
+  liveHeading = null;
+  compass?.setLive(false);
+  const btn = $('#btn-live-compass');
+  if (btn) {
+    btn.setAttribute('aria-pressed', 'false');
+    btn.querySelector('span').textContent = '实景罗盘';
+  }
+  const hint = $('#compass-live-hint');
+  if (hint) hint.hidden = true;
+}
+
+function updateLiveHint() {
+  const walk = state.activeWalk;
+  const hint = $('#compass-live-hint');
+  if (!walk || !hint || liveHeading === null) return;
+
+  const delta = angleDelta(liveHeading, walk.compass.degree);
+  const aligned = delta <= 12;
+  compass?.setAligned(aligned);
+
+  hint.hidden = false;
+  hint.classList.toggle('is-aligned', aligned);
+  if (aligned) {
+    hint.textContent = '✓ 就是这个方向，出发';
+  } else {
+    const diff = ((walk.compass.degree - liveHeading + 540) % 360) - 180;
+    hint.textContent = `你正朝向 ${Math.round(liveHeading)}° · 目标在${diff > 0 ? '右' : '左'}边 ${Math.round(delta)}°`;
+  }
+}

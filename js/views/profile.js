@@ -4,12 +4,13 @@
 import { $, $$, icon, escapeHtml, on, emit, dateKey, walkDateKey, formatNumber } from '../utils.js';
 import { state, persist, exportBackup, importBackup, clearAllData } from '../store.js';
 import { computeStats, evaluateAchievements } from '../achievements.js';
-import { showToast, confirmDialog } from '../ui.js';
+import { showToast, confirmDialog, bindRadioGroupKeys } from '../ui.js';
 
 let importMode = 'replace';
 
 export function mountProfile() {
   $$('.segmented[data-setting]').forEach((group) => {
+    bindRadioGroupKeys(group, 'button[data-value]');
     group.addEventListener('click', (event) => {
       const btn = event.target.closest('button[data-value]');
       if (!btn) return;

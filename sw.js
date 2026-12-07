@@ -3,7 +3,7 @@
  * 策略：页面导航走「网络优先、失败回退缓存」；同源静态资源走「缓存优先、后台更新」。
  * 跨域请求（字体、天气接口）不拦截。
  */
-const VERSION = 'v2.0.0';
+const VERSION = 'v2.1.0';
 const CACHE = `citywalk-${VERSION}`;
 
 const PRECACHE = [
@@ -33,6 +33,7 @@ const PRECACHE = [
   './js/views/profile.js',
   './assets/icon-192.png',
   './assets/icon-512.png',
+  './assets/icon-maskable-512.png',
   './assets/apple-touch-icon.png',
 ];
 

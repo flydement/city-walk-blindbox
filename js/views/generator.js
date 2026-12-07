@@ -14,6 +14,7 @@ import {
   prefersReducedMotion,
   haptic,
   sleep,
+  emit,
 } from '../utils.js';
 import { state, persist } from '../store.js';
 import { CONFIG_OPTIONS, TASK_CATEGORIES, TASK_LIBRARY } from '../data.js';
@@ -29,7 +30,8 @@ import { createCompass, startLiveHeading, stopLiveHeading, isLiveHeadingActive, 
 import { createTimer } from '../timer.js';
 import { detectCurrentWeather, weatherByTime } from '../weather.js';
 import { boxArtSvg } from '../boxart.js';
-import { showToast, confirmDialog } from '../ui.js';
+import { computeStats, evaluateAchievements } from '../achievements.js';
+import { showToast, confirmDialog, bindRadioGroupKeys } from '../ui.js';
 import { openTicketModal } from '../ticket-modal.js';
 
 const OPTION_ICONS = {
@@ -45,13 +47,16 @@ const RING_LENGTH = 238.76;
 let compass = null;
 let liveHeading = null;
 let countdownTimer = null;
+let lastSavedSec = 0;
 
 const timer = createTimer({
   onTick: (sec, targetSec) => {
     updateTimerUI(sec, targetSec);
-    // 计时进行中每 10 秒落一次盘，刷新页面不丢进度
-    if (timer.running && state.activeWalk && Math.floor(sec) % 10 === 0) {
-      state.activeWalk.elapsedSec = Math.floor(sec);
+    // 计时进行中每 10 秒落一次盘（避免 250ms tick 内重复写入）
+    const whole = Math.floor(sec);
+    if (timer.running && state.activeWalk && whole >= lastSavedSec + 10) {
+      lastSavedSec = whole;
+      state.activeWalk.elapsedSec = whole;
       persist.activeWalk();
     }
   },
@@ -60,6 +65,16 @@ const timer = createTimer({
     showToast('到计划的时长了，慢慢走回去就好', { iconName: 'timer', duration: 4200 });
   },
 });
+
+function flushTimerIfRunning() {
+  if (!timer.running || !state.activeWalk) return;
+  const whole = Math.floor(timer.elapsed);
+  if (whole !== lastSavedSec) {
+    lastSavedSec = whole;
+    state.activeWalk.elapsedSec = whole;
+    persist.activeWalk();
+  }
+}
 
 // ============================================================================
 // 挂载
@@ -72,6 +87,15 @@ export function mountGenerator() {
   bindScript();
   bindDaily();
 
+  $('#btn-jump-script')?.addEventListener('click', () => {
+    $('#script-section')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) flushTimerIfRunning();
+  });
+  window.addEventListener('pagehide', flushTimerIfRunning);
+
   const countEl = $('#hero-task-count');
   if (countEl) countEl.textContent = String(TASK_LIBRARY.length);
 
@@ -79,6 +103,7 @@ export function mountGenerator() {
     renderWalkScript({ animateCompass: false, animateStamp: false });
   } else {
     $('#script-section').hidden = true;
+    renderActiveBanner();
   }
 
   startDailyCountdown();
@@ -91,8 +116,30 @@ export function refreshGenerator() {
   if (state.activeWalk) {
     renderWalkScript({ animateCompass: false, animateStamp: false });
   } else {
+    timer.pause();
+    stopLive();
     $('#script-section').hidden = true;
+    renderActiveBanner();
   }
+}
+
+function renderActiveBanner() {
+  const banner = $('#active-walk-banner');
+  if (!banner) return;
+  const walk = state.activeWalk;
+  if (!walk) {
+    banner.hidden = true;
+    return;
+  }
+  banner.hidden = false;
+  banner.classList.toggle('is-stamped', Boolean(walk.stamped));
+  const done = walk.tasks.filter((t) => t.done).length;
+  const codeEl = $('#banner-walk-code');
+  const titleEl = $('#banner-walk-title');
+  const progressEl = $('#banner-walk-progress');
+  if (codeEl) codeEl.textContent = walk.code;
+  if (titleEl) titleEl.textContent = `《${walk.title}》`;
+  if (progressEl) progressEl.textContent = walk.stamped ? `已盖章 · ${done}/${walk.tasks.length}` : `${done} / ${walk.tasks.length}`;
 }
 
 function $$boxArt() {
@@ -150,6 +197,7 @@ function randomizeConfig({ silent = false } = {}) {
 
 function bindConfigurator() {
   const section = $('#configurator');
+  bindRadioGroupKeys(section, '.option-btn');
   section?.addEventListener('click', (event) => {
     const btn = event.target.closest('.option-btn');
     if (!btn) return;
@@ -163,10 +211,18 @@ function bindConfigurator() {
   $('#btn-random-config')?.addEventListener('click', () => randomizeConfig());
   $('#btn-auto-weather')?.addEventListener('click', handleAutoWeather);
 
-  $('#btn-unbox')?.addEventListener('click', () => unbox());
-  $('#btn-unbox-footer')?.addEventListener('click', () => unbox());
-  $('#blind-box')?.addEventListener('click', () => unbox());
-  $('#btn-quick-random')?.addEventListener('click', () => {
+  const safeUnbox = async () => {
+    if (state.isUnboxing) return;
+    if (!(await confirmDiscardProgress())) return;
+    unbox();
+  };
+
+  $('#btn-unbox')?.addEventListener('click', safeUnbox);
+  $('#btn-unbox-footer')?.addEventListener('click', safeUnbox);
+  $('#blind-box')?.addEventListener('click', safeUnbox);
+  $('#btn-quick-random')?.addEventListener('click', async () => {
+    if (state.isUnboxing) return;
+    if (!(await confirmDiscardProgress())) return;
     randomizeConfig({ silent: true });
     unbox();
   });
@@ -230,6 +286,12 @@ function startDailyCountdown() {
 function bindDaily() {
   $('#btn-daily-box')?.addEventListener('click', async () => {
     if (state.isUnboxing) return;
+    const key = dateKey();
+    if (state.activeWalk && state.activeWalk.daily && state.activeWalk.dailyKey === key) {
+      $('#script-section')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      showToast('你已经在今天的限定剧本里啦', { iconName: 'gift' });
+      return;
+    }
     if (!(await confirmDiscardProgress())) return;
     unbox({ daily: true });
   });
@@ -346,14 +408,16 @@ function renderWalkScript({ animateCompass = false, animateStamp = false } = {})
   $('#walk-tip').textContent = walk.startTip;
 
   timer.pause();
+  lastSavedSec = Math.floor(walk.elapsedSec || 0);
   timer.setTarget(plannedSec(walk.config.duration));
-  timer.setElapsed(walk.elapsedSec || 0);
+  timer.setElapsed(lastSavedSec);
   updateTimerButton();
 
   renderTasks();
   renderNote();
   renderStamp({ animate: animateStamp });
   updateFinishButton();
+  renderActiveBanner();
 
   if (liveHeading !== null) updateLiveHint();
 }
@@ -413,13 +477,21 @@ function updateProgress() {
   const total = walk.tasks.length || 1;
   $('#progress-label').textContent = `已完成 ${done} / ${walk.tasks.length}`;
   $('#progress-fill').style.width = `${Math.round((done / total) * 100)}%`;
+  renderActiveBanner();
+}
+
+function updateNoteCount(length = 0) {
+  const el = $('#note-count');
+  if (el) el.textContent = `${length} / 240`;
 }
 
 function renderNote() {
   const walk = state.activeWalk;
   const input = $('#walk-note');
   if (!walk || !input) return;
-  if (input.value !== (walk.note || '')) input.value = walk.note || '';
+  const text = walk.note || '';
+  if (input.value !== text) input.value = text;
+  updateNoteCount(text.length);
 }
 
 function renderStamp({ animate = false } = {}) {
@@ -481,7 +553,9 @@ function updateTimerButton() {
 function saveElapsed() {
   const walk = state.activeWalk;
   if (!walk) return;
-  walk.elapsedSec = Math.floor(timer.elapsed);
+  const whole = Math.floor(timer.elapsed);
+  lastSavedSec = whole;
+  walk.elapsedSec = whole;
   persist.activeWalk();
 }
 
@@ -503,8 +577,15 @@ function sealWalk({ auto = false } = {}) {
   if (!walk) return;
   const wasStamped = walk.stamped;
 
+  const beforeUnlocked = new Set(
+    evaluateAchievements(computeStats(state.archive, state.customTasks))
+      .filter((b) => b.unlocked)
+      .map((b) => b.id)
+  );
+
   timer.pause();
-  walk.elapsedSec = Math.floor(timer.elapsed);
+  lastSavedSec = Math.floor(timer.elapsed);
+  walk.elapsedSec = lastSavedSec;
   updateTimerButton();
 
   walk.stamped = true;
@@ -514,6 +595,11 @@ function sealWalk({ auto = false } = {}) {
 
   renderStamp({ animate: !wasStamped });
   updateFinishButton();
+  renderActiveBanner();
+
+  const newlyUnlocked = evaluateAchievements(computeStats(state.archive, state.customTasks)).filter(
+    (b) => b.unlocked && !beforeUnlocked.has(b.id)
+  );
 
   if (!wasStamped) {
     haptic([24, 50, 24]);
@@ -523,6 +609,18 @@ function sealWalk({ auto = false } = {}) {
     );
   } else {
     showToast('已将最新打卡与路遇笔记同步至漫游足迹', { iconName: 'check' });
+  }
+
+  if (newlyUnlocked.length > 0) {
+    const names = newlyUnlocked.map((b) => `「${b.name}」`).join(' ');
+    window.setTimeout(() => {
+      showToast(`解锁新徽章 ${names}`, {
+        iconName: 'trophy',
+        actionLabel: '去看看',
+        duration: 5200,
+        onAction: () => emit('nav:goto', 'profile'),
+      });
+    }, 320);
   }
 }
 
@@ -622,6 +720,7 @@ function bindScript() {
     const walk = state.activeWalk;
     if (!walk) return;
     walk.note = event.target.value;
+    updateNoteCount(walk.note.length);
     persist.activeWalk();
     syncToArchive();
 

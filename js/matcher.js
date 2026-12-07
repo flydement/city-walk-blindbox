@@ -53,7 +53,7 @@ function minutesSince(taskId) {
 // ============================================================================
 // 任务打分
 // ============================================================================
-export function scoreTaskForConfig(task, config, rng = Math.random) {
+export function scoreTaskForConfig(task, config, rng = Math.random, { ignoreHistory = false } = {}) {
   let score = 10;
 
   // 天气
@@ -91,10 +91,12 @@ export function scoreTaskForConfig(task, config, rng = Math.random) {
   // 私藏任务加权，让它们更自然地出现在盲盒里
   if (task.isCustom) score += 16;
 
-  // 最近做过的事降权，避免连续几盒抽到同一条
-  const since = minutesSince(task.id);
-  if (since < 60 * 24) score -= 14;
-  else if (since < 60 * 24 * 7) score -= 6;
+  // 最近做过的事降权，避免连续几盒抽到同一条（每日限定盒跳过，确保所有人一致）
+  if (!ignoreHistory) {
+    const since = minutesSince(task.id);
+    if (since < 60 * 24) score -= 14;
+    else if (since < 60 * 24 * 7) score -= 6;
+  }
 
   // 随机抖动，保证每一盒都有新鲜感
   score += rng() * 14;
@@ -121,7 +123,7 @@ export function getAllTasksPool(customTasks = state.customTasks) {
 }
 
 export function pickTaskForCategory(categoryId, config, excludeIds = new Set(), opts = {}) {
-  const { rng = Math.random, customTasks = state.customTasks } = opts;
+  const { rng = Math.random, customTasks = state.customTasks, ignoreHistory = false } = opts;
   const allowedBudgets = getBudgetAllowedTiers(config.budget);
   const allTasks = getAllTasksPool(customTasks);
 
@@ -147,7 +149,7 @@ export function pickTaskForCategory(categoryId, config, excludeIds = new Set(), 
   }
 
   const scored = candidates
-    .map((task) => ({ task, score: scoreTaskForConfig(task, config, rng) }))
+    .map((task) => ({ task, score: scoreTaskForConfig(task, config, rng, { ignoreHistory }) }))
     .sort((a, b) => b.score - a.score);
 
   // 从得分最高的 4 条里随机挑，兼顾「聪明」与「偶然」
@@ -198,8 +200,9 @@ function buildWalk(config, { rng = Math.random, customTasks = state.customTasks,
   const estimatedSteps = Math.round(randomInt(minSteps, maxSteps, rng) / 50) * 50;
 
   const excludeIds = new Set();
+  const ignoreHistory = Boolean(dailyKey);
   const tasks = TASK_CATEGORIES.map((cat) => {
-    const picked = pickTaskForCategory(cat.id, config, excludeIds, { rng, customTasks });
+    const picked = pickTaskForCategory(cat.id, config, excludeIds, { rng, customTasks, ignoreHistory });
     excludeIds.add(picked.id);
     return picked;
   });

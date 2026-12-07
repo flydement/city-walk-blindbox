@@ -86,6 +86,24 @@
   font-weight: 700;
 }
 
+.field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.field-count {
+  font-size: 0.72rem;
+  color: var(--ink-3);
+}
+
+.custom-form-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .custom-list {
   display: flex;
   flex-direction: column;
@@ -101,12 +119,24 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--paper-2);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
 }
 
 .custom-card:hover {
   border-color: var(--line-strong);
   box-shadow: var(--shadow-sm);
+}
+
+.custom-card.is-editing {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.custom-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
 }
 
 .custom-card-meta {
@@ -195,7 +225,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
+  flex-wrap: wrap;
+}
+
+.archive-card-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
@@ -226,7 +263,8 @@
 .archive-subline {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px 6px;
   font-size: 0.84rem;
   color: var(--ink-2);
 }
@@ -405,7 +443,7 @@
   line-height: 16px;
   color: var(--ink-3);
   white-space: nowrap;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .heatmap {

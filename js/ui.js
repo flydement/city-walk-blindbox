@@ -145,7 +145,23 @@ export function confirmDialog({ title, message, confirmText = '确认', danger =
       if (event.target.closest('[data-close-modal]')) finish(false);
     };
     const onKey = (event) => {
-      if (event.key === 'Escape') finish(false);
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        finish(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const items = focusables(modal);
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
 
     okBtn.addEventListener('click', onOk);
@@ -155,6 +171,32 @@ export function confirmDialog({ title, message, confirmText = '确认', danger =
     openModal(modal);
     // 把焦点放在「取消」上，避免误触
     modal.querySelector('[data-close-modal].btn')?.focus({ preventScroll: true });
+  });
+}
+
+// ============================================================================
+// 无障碍：单选组方向键导航（ArrowLeft / ArrowRight / ArrowUp / ArrowDown）
+// ============================================================================
+export function bindRadioGroupKeys(container, radioSelector = '[role="radio"]') {
+  if (!container) return;
+  container.addEventListener('keydown', (event) => {
+    const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'];
+    if (!keys.includes(event.key)) return;
+    const current = event.target.closest(radioSelector);
+    if (!current || !container.contains(current)) return;
+
+    const group = current.closest('[role="radiogroup"]') || container;
+    const items = $$(radioSelector, group).filter((el) => !el.disabled);
+    if (items.length < 2) return;
+
+    const index = items.indexOf(current);
+    if (index < 0) return;
+
+    event.preventDefault();
+    const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+    const next = items[(index + step + items.length) % items.length];
+    next.focus();
+    next.click();
   });
 }
 

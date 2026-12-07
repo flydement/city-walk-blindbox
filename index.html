@@ -13,6 +13,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="步履盲盒" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="步履盲盒 · 城市散步盲盒生成器" />
+  <meta
+    property="og:description"
+    content="把这一小时，交给城市与偶然。按时长、天气、心情与预算，拆开专属街头漫游剧本与复古纪念车票。"
+  />
+  <meta property="og:url" content="https://flydement.github.io/city-walk-blindbox/" />
+  <link rel="canonical" href="https://flydement.github.io/city-walk-blindbox/" />
 
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
@@ -164,6 +172,19 @@
     <main id="main-content" class="main-content">
       <!-- ==================== 视图 1：今日盲盒 ==================== -->
       <section id="view-generator" class="view is-active" aria-labelledby="hero-heading">
+        <div id="active-walk-banner" class="active-walk-banner" hidden>
+          <div class="active-walk-banner-main">
+            <span class="active-walk-dot" aria-hidden="true"></span>
+            <span id="banner-walk-code" class="walk-code">WALK-2026-001</span>
+            <span id="banner-walk-title" class="active-walk-banner-title"></span>
+            <span id="banner-walk-progress" class="meta mono">0 / 4</span>
+          </div>
+          <button type="button" id="btn-jump-script" class="btn btn-secondary btn-sm">
+            <span>回到剧本</span>
+            <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+          </button>
+        </div>
+
         <div class="hero">
           <div class="hero-copy">
             <p class="kicker">URBAN SERENDIPITY GUIDE · 城市随机出逃指南</p>
@@ -363,7 +384,10 @@
                         <svg class="icon" aria-hidden="true"><use href="#i-pen"></use></svg>
                         <span><span class="label-en">STREET FIELD NOTE · </span>今日路遇笔记</span>
                       </label>
-                      <span id="note-status" class="note-status">自动暂存</span>
+                      <div class="note-head-right">
+                        <span id="note-count" class="note-count mono">0 / 240</span>
+                        <span id="note-status" class="note-status">自动暂存</span>
+                      </div>
                     </div>
                     <textarea
                       id="walk-note"
@@ -415,15 +439,21 @@
 
         <div class="custom-layout">
           <form id="custom-form" class="panel custom-form" novalidate>
-            <h3 class="form-title">写入一条新私藏任务</h3>
+            <h3 id="custom-form-title" class="form-title">写入一条新私藏任务</h3>
 
             <div class="field">
-              <label for="custom-title" class="field-label">任务标题 <span class="required-mark">*</span></label>
+              <div class="field-head">
+                <label for="custom-title" class="field-label">任务标题 <span class="required-mark">*</span></label>
+                <span id="custom-title-count" class="field-count mono">0 / 60</span>
+              </div>
               <input type="text" id="custom-title" class="input" maxlength="60" required placeholder="例如：去街角那家老式书报亭买一本过期杂志" />
             </div>
 
             <div class="field">
-              <label for="custom-detail" class="field-label">行动小提示（选填）</label>
+              <div class="field-head">
+                <label for="custom-detail" class="field-label">行动小提示（选填）</label>
+                <span id="custom-detail-count" class="field-count mono">0 / 140</span>
+              </div>
               <textarea id="custom-detail" class="input textarea" rows="3" maxlength="140" placeholder="补充一点画面感或具体做法，比如“顺便在门前梧桐树下翻完前五页”"></textarea>
             </div>
 
@@ -440,17 +470,22 @@
               <div class="field">
                 <label for="custom-budget" class="field-label">适用预算</label>
                 <select id="custom-budget" class="input select">
-                  <option value="0">0 元白嫖（全档可用）</option>
+                  <option value="0">0 元白嫖（全档）</option>
                   <option value="20">20 元小确幸</option>
                   <option value="50">50 元微奢</option>
                 </select>
               </div>
             </div>
 
-            <button type="submit" class="btn btn-primary full-width">
-              <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
-              <span>放进我的散步盲盒</span>
-            </button>
+            <div class="custom-form-actions">
+              <button type="submit" id="btn-custom-submit" class="btn btn-primary full-width">
+                <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+                <span>放进我的散步盲盒</span>
+              </button>
+              <button type="button" id="btn-custom-cancel" class="btn btn-quiet full-width" hidden>
+                取消编辑
+              </button>
+            </div>
           </form>
 
           <div class="custom-list-wrap">
@@ -621,7 +656,7 @@
           <p class="about-text">
             <strong>步履盲盒</strong> · 把这一小时，交给城市与偶然。零依赖、无需登录、不收集任何个人信息。
           </p>
-          <p class="about-meta mono">v2.0 · 数据存储于浏览器 localStorage</p>
+          <p class="about-meta mono">v2.1 · 数据存储于浏览器 localStorage</p>
         </section>
       </section>
     </main>

@@ -3,6 +3,54 @@
    ========================================================================== */
 
 /* ==========================================================================
+   进行中的漫游快捷条
+   ========================================================================== */
+.active-walk-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px 10px 16px;
+  margin-bottom: 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-2);
+  box-shadow: var(--shadow-sm);
+  animation: fade-in 0.3s ease;
+}
+
+.active-walk-banner-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.active-walk-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+.active-walk-banner.is-stamped .active-walk-dot {
+  background: var(--sage);
+}
+
+.active-walk-banner-title {
+  font-family: var(--font-serif);
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 380px;
+}
+
+/* ==========================================================================
    首屏
    ========================================================================== */
 .hero {
@@ -79,6 +127,10 @@
 
 .blind-box:hover {
   transform: translateY(-4px) rotate(-1deg);
+}
+
+.blind-box:hover .box-lid {
+  transform: translate(-3px, -5px) rotate(-2.5deg);
 }
 
 .blind-box:focus-visible {
@@ -513,13 +565,37 @@
   margin-top: 14px;
 }
 
-/* 撕口虚线 */
+/* 撕口虚线与左右半圆缺口 */
 .sheet-body {
+  position: relative;
   display: grid;
   grid-template-columns: 330px minmax(0, 1fr);
   gap: 30px;
   padding-top: 26px;
   border-top: 2px dashed var(--line-strong);
+}
+
+.sheet-body::before,
+.sheet-body::after {
+  content: "";
+  position: absolute;
+  top: -12px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  pointer-events: none;
+}
+
+.sheet-body::before {
+  left: -42px;
+  clip-path: inset(0 0 0 50%);
+}
+
+.sheet-body::after {
+  right: -42px;
+  clip-path: inset(0 50% 0 0);
 }
 
 .sheet-side {
@@ -1004,6 +1080,17 @@
   cursor: pointer;
 }
 
+.note-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.note-count {
+  font-size: 0.72rem;
+  color: var(--ink-3);
+}
+
 .note-status {
   font-size: 0.75rem;
   color: var(--ink-3);
@@ -1177,6 +1264,28 @@
   .walk-sheet {
     padding: 20px 18px 22px;
     border-radius: var(--radius-lg);
+  }
+
+  .sheet-body::before {
+    left: -30px;
+  }
+
+  .sheet-body::after {
+    right: -30px;
+  }
+
+  .active-walk-banner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .active-walk-banner-title {
+    max-width: 100%;
+  }
+
+  .active-walk-banner .btn {
+    width: 100%;
   }
 
   .sheet-redraw {

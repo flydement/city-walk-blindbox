@@ -75,6 +75,9 @@ function bindNavigation() {
 
   on('archive:changed', updateCounters);
   on('custom:changed', updateCounters);
+  on('nav:goto', (viewName) => {
+    if (viewName) switchView(viewName);
+  });
   on('app:refresh', () => {
     updateCounters();
     refreshGenerator();

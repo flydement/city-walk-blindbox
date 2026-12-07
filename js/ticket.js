@@ -72,28 +72,47 @@ const MONO = '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace';
 function wrapText(ctx, text, maxWidth, maxLines = 4) {
   const lines = [];
   const paragraphs = String(text || '').split(/\n+/);
+  let truncated = false;
 
-  for (const para of paragraphs) {
+  for (let p = 0; p < paragraphs.length; p += 1) {
+    const para = paragraphs[p];
     let line = '';
-    for (const ch of para) {
+    const chars = Array.from(para);
+    for (let i = 0; i < chars.length; i += 1) {
+      const ch = chars[i];
       const test = line + ch;
       if (ctx.measureText(test).width > maxWidth && line.length > 0) {
         lines.push(line);
         line = ch;
-        if (lines.length >= maxLines) break;
+        if (lines.length >= maxLines) {
+          truncated = true;
+          break;
+        }
       } else {
         line = test;
       }
     }
-    if (line && lines.length < maxLines) lines.push(line);
-    if (lines.length >= maxLines) break;
+    if (truncated) break;
+    if (line) {
+      if (lines.length < maxLines) {
+        lines.push(line);
+      } else {
+        truncated = true;
+        break;
+      }
+    }
+    if (lines.length >= maxLines && p < paragraphs.length - 1) {
+      truncated = true;
+      break;
+    }
   }
 
-  if (lines.length === maxLines) {
-    const last = lines[maxLines - 1];
-    if (ctx.measureText(last).width > maxWidth - 20) {
-      lines[maxLines - 1] = `${last.slice(0, -1)}…`;
+  if (truncated && lines.length > 0) {
+    let last = lines[lines.length - 1];
+    while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) {
+      last = last.slice(0, -1);
     }
+    lines[lines.length - 1] = `${last}…`;
   }
   return lines;
 }

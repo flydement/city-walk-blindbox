@@ -1,25 +1,89 @@
 /**
  * 步履盲盒 · 私藏任务池视图
  */
-import { $, icon, escapeHtml, on } from '../utils.js';
+import { $, icon, escapeHtml, on, emit } from '../utils.js';
 import { state, persist } from '../store.js';
 import { TASK_CATEGORIES, TASK_LIBRARY } from '../data.js';
 import { getCategoryMeta } from '../matcher.js';
+import { computeStats, evaluateAchievements } from '../achievements.js';
 import { showToast } from '../ui.js';
 
 const BUDGET_LABELS = { '0': '0 元白嫖', '20': '20 元小确幸', '50': '50 元微奢' };
 let activeFilter = 'all';
+let editingId = null;
 
 export function mountCustom() {
-  $('#custom-form')?.addEventListener('submit', handleAdd);
+  $('#custom-form')?.addEventListener('submit', handleSubmit);
   $('#custom-list')?.addEventListener('click', handleListClick);
   $('#custom-filters')?.addEventListener('click', handleFilterClick);
-  on('custom:changed', render);
+  $('#btn-custom-cancel')?.addEventListener('click', exitEditMode);
+
+  $('#custom-title')?.addEventListener('input', updateCharCounts);
+  $('#custom-detail')?.addEventListener('input', updateCharCounts);
+
+  on('custom:changed', () => {
+    if (editingId && !state.customTasks.some((t) => t.id === editingId)) {
+      exitEditMode({ silent: true });
+    }
+    render();
+  });
+
+  updateCharCounts();
   render();
 }
 
 export function renderCustom() {
   render();
+}
+
+function updateCharCounts() {
+  const titleInput = $('#custom-title');
+  const detailInput = $('#custom-detail');
+  const titleCount = $('#custom-title-count');
+  const detailCount = $('#custom-detail-count');
+  if (titleInput && titleCount) titleCount.textContent = `${titleInput.value.length} / 60`;
+  if (detailInput && detailCount) detailCount.textContent = `${detailInput.value.length} / 140`;
+}
+
+function enterEditMode(task) {
+  editingId = task.id;
+  const titleInput = $('#custom-title');
+  const detailInput = $('#custom-detail');
+  const categorySelect = $('#custom-category');
+  const budgetSelect = $('#custom-budget');
+  const formTitle = $('#custom-form-title');
+  const submitBtn = $('#btn-custom-submit');
+  const cancelBtn = $('#btn-custom-cancel');
+
+  if (titleInput) titleInput.value = task.title || '';
+  if (detailInput) detailInput.value = task.desc || '';
+  if (categorySelect) categorySelect.value = task.category || 'observe';
+  if (budgetSelect) budgetSelect.value = task.budget || '0';
+  if (formTitle) formTitle.textContent = '编辑私藏任务';
+  if (submitBtn) submitBtn.innerHTML = `${icon('check')}<span>保存修改</span>`;
+  if (cancelBtn) cancelBtn.hidden = false;
+
+  updateCharCounts();
+  render();
+  titleInput?.focus();
+}
+
+function exitEditMode({ silent = false } = {}) {
+  editingId = null;
+  const titleInput = $('#custom-title');
+  const detailInput = $('#custom-detail');
+  const formTitle = $('#custom-form-title');
+  const submitBtn = $('#btn-custom-submit');
+  const cancelBtn = $('#btn-custom-cancel');
+
+  if (titleInput) titleInput.value = '';
+  if (detailInput) detailInput.value = '';
+  if (formTitle) formTitle.textContent = '写入一条新私藏任务';
+  if (submitBtn) submitBtn.innerHTML = `${icon('plus')}<span>放进我的散步盲盒</span>`;
+  if (cancelBtn) cancelBtn.hidden = true;
+
+  updateCharCounts();
+  if (!silent) render();
 }
 
 function render() {
@@ -62,8 +126,9 @@ function render() {
   list.innerHTML = visible
     .map((task) => {
       const cat = getCategoryMeta(task.category);
+      const isEditing = task.id === editingId;
       return `
-        <li class="custom-card">
+        <li class="custom-card${isEditing ? ' is-editing' : ''}">
           <div>
             <div class="custom-card-meta">
               <span class="tag">${cat.index} · ${escapeHtml(cat.name)}</span>
@@ -72,9 +137,14 @@ function render() {
             <p class="custom-card-title">${escapeHtml(task.title)}</p>
             ${task.desc ? `<p class="custom-card-desc">${escapeHtml(task.desc)}</p>` : ''}
           </div>
-          <button type="button" class="btn btn-quiet btn-sm" data-delete-custom="${escapeHtml(task.id)}" aria-label="删除私藏任务：${escapeHtml(task.title)}">
-            ${icon('trash')}<span>删除</span>
-          </button>
+          <div class="custom-card-actions">
+            <button type="button" class="btn btn-quiet btn-sm" data-edit-custom="${escapeHtml(task.id)}" aria-label="编辑私藏任务：${escapeHtml(task.title)}">
+              ${icon('pen')}<span>编辑</span>
+            </button>
+            <button type="button" class="btn btn-quiet btn-sm" data-delete-custom="${escapeHtml(task.id)}" aria-label="删除私藏任务：${escapeHtml(task.title)}">
+              ${icon('trash')}<span>删除</span>
+            </button>
+          </div>
         </li>`;
     })
     .join('');
@@ -87,7 +157,7 @@ function handleFilterClick(event) {
   render();
 }
 
-function handleAdd(event) {
+function handleSubmit(event) {
   event.preventDefault();
   const titleInput = $('#custom-title');
   const detailInput = $('#custom-detail');
@@ -103,6 +173,28 @@ function handleAdd(event) {
     return;
   }
 
+  if (editingId) {
+    const existing = state.customTasks.find((t) => t.id === editingId);
+    if (existing) {
+      existing.title = title;
+      existing.desc = desc;
+      existing.category = categorySelect.value;
+      existing.budget = budgetSelect.value;
+      persist.customTasks();
+      exitEditMode({ silent: true });
+      render();
+      showToast('已更新这条私藏任务', { iconName: 'check' });
+      return;
+    }
+    exitEditMode({ silent: true });
+  }
+
+  const beforeUnlocked = new Set(
+    evaluateAchievements(computeStats(state.archive, state.customTasks))
+      .filter((b) => b.unlocked)
+      .map((b) => b.id)
+  );
+
   state.customTasks.unshift({
     id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     title,
@@ -113,20 +205,44 @@ function handleAdd(event) {
   });
   persist.customTasks();
 
+  const newlyUnlocked = evaluateAchievements(computeStats(state.archive, state.customTasks)).filter(
+    (b) => b.unlocked && !beforeUnlocked.has(b.id)
+  );
+
   titleInput.value = '';
   detailInput.value = '';
+  updateCharCounts();
   if (activeFilter !== 'all' && activeFilter !== categorySelect.value) activeFilter = 'all';
   render();
-  showToast('已放进你的散步盲盒，下次抽取时可能会遇见它', { iconName: 'heart' });
+
+  if (newlyUnlocked.length > 0) {
+    const names = newlyUnlocked.map((b) => `「${b.name}」`).join(' ');
+    showToast(`解锁新徽章 ${names}`, {
+      iconName: 'trophy',
+      actionLabel: '去看看',
+      duration: 5200,
+      onAction: () => emit('nav:goto', 'profile'),
+    });
+  } else {
+    showToast('已放进你的散步盲盒，下次抽取时可能会遇见它', { iconName: 'heart' });
+  }
 }
 
 function handleListClick(event) {
+  const editBtn = event.target.closest('[data-edit-custom]');
+  if (editBtn) {
+    const task = state.customTasks.find((t) => t.id === editBtn.dataset.editCustom);
+    if (task) enterEditMode(task);
+    return;
+  }
+
   const btn = event.target.closest('[data-delete-custom]');
   if (!btn) return;
 
   const id = btn.dataset.deleteCustom;
   const index = state.customTasks.findIndex((t) => t.id === id);
   if (index < 0) return;
+  if (editingId === id) exitEditMode({ silent: true });
   const [removed] = state.customTasks.splice(index, 1);
   persist.customTasks();
   render();

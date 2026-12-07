@@ -1,10 +1,10 @@
 /**
  * 步履盲盒 · 车票预览弹窗：主题切换、下载、分享、复制文字版
  */
-import { $, $$ } from './utils.js';
+import { $, $$, on } from './utils.js';
 import { state, persist } from './store.js';
 import { renderTicket, canvasToBlob, buildWalkText } from './ticket.js';
-import { openModal, bindModal, showToast } from './ui.js';
+import { openModal, bindModal, bindRadioGroupKeys, showToast } from './ui.js';
 
 let currentTheme = 'paper';
 
@@ -25,6 +25,9 @@ export function mountTicketModal() {
   bindModal(modal);
   currentTheme = state.settings.ticketTheme || 'paper';
 
+  const themesGroup = $('#ticket-themes');
+  bindRadioGroupKeys(themesGroup, '[data-ticket-theme]');
+
   $$('[data-ticket-theme]').forEach((btn) => {
     btn.addEventListener('click', () => {
       currentTheme = btn.dataset.ticketTheme;
@@ -33,6 +36,15 @@ export function mountTicketModal() {
       syncThemeButtons();
       draw();
     });
+  });
+
+  on('settings:changed', () => {
+    const next = state.settings.ticketTheme || 'paper';
+    if (next !== currentTheme) {
+      currentTheme = next;
+      syncThemeButtons();
+      if (modal && !modal.hidden) draw();
+    }
   });
 
   $('#btn-download-ticket')?.addEventListener('click', downloadTicket);
@@ -46,6 +58,7 @@ export function mountTicketModal() {
 export async function openTicketModal(walk) {
   if (!walk) return;
   state.ticketTargetWalk = walk;
+  currentTheme = state.settings.ticketTheme || 'paper';
   const title = $('#ticket-modal-title');
   if (title) title.textContent = `${walk.code} · 复古漫游车票`;
   syncThemeButtons();

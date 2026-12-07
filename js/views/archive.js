@@ -109,7 +109,10 @@ function renderCard(walk) {
   return `
     <article class="archive-card">
       <div class="archive-card-top">
-        <span class="walk-code">${escapeHtml(walk.code)}</span>
+        <div class="archive-card-badges">
+          <span class="walk-code">${escapeHtml(walk.code)}</span>
+          ${walk.daily ? '<span class="badge badge-daily">每日限定</span>' : ''}
+        </div>
         <span class="archive-seal">${icon('stamp')}漫游达成 · ${done}/${walk.tasks.length}</span>
       </div>
       <h3 class="archive-title">《${escapeHtml(walk.title)}》</h3>

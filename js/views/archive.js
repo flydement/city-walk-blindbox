@@ -1,27 +1,47 @@
 /**
- * 步履盲盒 · 漫游足迹视图（搜索、筛选、导出、删除）
+ * 步履盲盒 · 漫游足迹视图（搜索、筛选、行内补写笔记、导出、删除）
  */
 import { $, icon, escapeHtml, on, formatDurationCN, debounce } from '../utils.js';
 import { state, persist } from '../store.js';
 import { CONFIG_OPTIONS } from '../data.js';
 import { getOptionMeta } from '../matcher.js';
-import { showToast } from '../ui.js';
+import { showToast, bindRadioGroupKeys } from '../ui.js';
 import { openTicketModal } from '../ticket-modal.js';
 
 let query = '';
 let weatherFilter = 'all';
+let editingNoteId = null;
 
 export function mountArchive() {
   const search = $('#archive-search');
+  const clearBtn = $('#btn-archive-search-clear');
+
+  const syncClearBtn = () => {
+    if (clearBtn) clearBtn.hidden = !(search && search.value.length > 0);
+  };
+
   search?.addEventListener(
     'input',
     debounce(() => {
       query = search.value.trim().toLowerCase();
+      syncClearBtn();
       render();
     }, 160)
   );
+  search?.addEventListener('input', syncClearBtn);
 
-  $('#archive-filters')?.addEventListener('click', (event) => {
+  clearBtn?.addEventListener('click', () => {
+    if (!search) return;
+    search.value = '';
+    query = '';
+    syncClearBtn();
+    render();
+    search.focus();
+  });
+
+  const filters = $('#archive-filters');
+  bindRadioGroupKeys(filters, '[role="tab"]');
+  filters?.addEventListener('click', (event) => {
     const chip = event.target.closest('[data-filter]');
     if (!chip) return;
     weatherFilter = chip.dataset.filter;
@@ -29,7 +49,16 @@ export function mountArchive() {
   });
 
   $('#archive-list')?.addEventListener('click', handleListClick);
-  on('archive:changed', render);
+  $('#archive-list')?.addEventListener('input', handleListInput);
+  $('#archive-list')?.addEventListener('keydown', handleListKeydown);
+
+  on('archive:changed', () => {
+    if (editingNoteId && !state.archive.some((w) => w.id === editingNoteId)) {
+      editingNoteId = null;
+    }
+    if (state.currentView === 'archive') render();
+  });
+  syncClearBtn();
   render();
 }
 
@@ -54,6 +83,7 @@ function matches(walk) {
 function render() {
   const list = $('#archive-list');
   const filters = $('#archive-filters');
+  const summaryEl = $('#archive-result-meta');
   if (!list) return;
 
   const all = sortedArchive();
@@ -75,6 +105,7 @@ function render() {
   }
 
   if (all.length === 0) {
+    if (summaryEl) summaryEl.hidden = true;
     list.innerHTML = `
       <div class="empty">
         <span class="empty-icon">${icon('map')}</span>
@@ -86,6 +117,12 @@ function render() {
   }
 
   const visible = all.filter(matches);
+  const isFiltered = Boolean(query) || weatherFilter !== 'all';
+  if (summaryEl) {
+    summaryEl.hidden = !isFiltered;
+    if (isFiltered) summaryEl.textContent = `找到 ${visible.length} / ${all.length} 条漫游足迹`;
+  }
+
   if (visible.length === 0) {
     list.innerHTML = `
       <div class="empty">
@@ -105,9 +142,33 @@ function renderCard(walk) {
   const weather = getOptionMeta('weather', walk.config.weather).label;
   const duration = getOptionMeta('duration', walk.config.duration).label;
   const timeText = walk.elapsedSec > 0 ? ` · 用时 ${formatDurationCN(walk.elapsedSec)}` : '';
+  const hasNote = Boolean(walk.note && walk.note.trim());
+  const isEditing = editingNoteId === walk.id;
+
+  const noteBlock = isEditing
+    ? `
+      <div class="archive-note-editor" data-note-editor="${escapeHtml(walk.id)}">
+        <textarea
+          class="input textarea archive-note-input"
+          rows="3"
+          maxlength="240"
+          placeholder="补写或修改当时的路遇笔记……（会同步更新纪念车票）"
+          aria-label="编辑 ${escapeHtml(walk.code)} 的路遇笔记"
+        >${escapeHtml(walk.note || '')}</textarea>
+        <div class="archive-note-editor-foot">
+          <span class="field-count mono archive-note-count">${(walk.note || '').length} / 240</span>
+          <div class="archive-note-editor-actions">
+            <button type="button" class="btn btn-quiet btn-sm" data-cancel-note>取消</button>
+            <button type="button" class="btn btn-primary btn-sm" data-save-note="${escapeHtml(walk.id)}">保存笔记</button>
+          </div>
+        </div>
+      </div>`
+    : hasNote
+      ? `<blockquote class="archive-note">“${escapeHtml(walk.note.trim())}”</blockquote>`
+      : '';
 
   return `
-    <article class="archive-card">
+    <article class="archive-card${isEditing ? ' is-editing-note' : ''}">
       <div class="archive-card-top">
         <div class="archive-card-badges">
           <span class="walk-code">${escapeHtml(walk.code)}</span>
@@ -131,10 +192,13 @@ function renderCard(walk) {
           )
           .join('')}
       </ul>
-      ${walk.note && walk.note.trim() ? `<blockquote class="archive-note">“${escapeHtml(walk.note.trim())}”</blockquote>` : ''}
+      ${noteBlock}
       <div class="archive-foot">
         <span class="archive-foot-meta">${escapeHtml(walk.stampDateStr || '')}${timeText}</span>
         <div class="archive-actions">
+          <button type="button" class="btn btn-quiet btn-sm" data-edit-note="${escapeHtml(walk.id)}" aria-label="${hasNote ? '编辑' : '补写'} ${escapeHtml(walk.code)} 的路遇笔记">
+            ${icon('pen')}<span>${hasNote ? '笔记' : '补笔记'}</span>
+          </button>
           <button type="button" class="btn btn-quiet btn-sm" data-export-archive="${escapeHtml(walk.id)}" aria-label="导出 ${escapeHtml(walk.code)} 的车票">
             ${icon('ticket')}<span>车票</span>
           </button>
@@ -146,7 +210,75 @@ function renderCard(walk) {
     </article>`;
 }
 
+function saveEditedNote(walkId) {
+  const editor = document.querySelector(`.archive-note-editor[data-note-editor="${CSS.escape(walkId)}"]`);
+  const textarea = editor?.querySelector('.archive-note-input');
+  const walk = state.archive.find((w) => w.id === walkId);
+  if (!walk || !textarea) return;
+
+  const nextNote = textarea.value.slice(0, 240);
+  walk.note = nextNote;
+  if (state.activeWalk && state.activeWalk.id === walk.id) {
+    state.activeWalk.note = nextNote;
+    persist.activeWalk();
+  }
+  editingNoteId = null;
+  persist.archive();
+  render();
+  showToast('路遇笔记已更新', { iconName: 'check' });
+}
+
+function handleListInput(event) {
+  const textarea = event.target.closest('.archive-note-input');
+  if (!textarea) return;
+  const counter = textarea.closest('.archive-note-editor')?.querySelector('.archive-note-count');
+  if (counter) counter.textContent = `${textarea.value.length} / 240`;
+}
+
+function handleListKeydown(event) {
+  const textarea = event.target.closest('.archive-note-input');
+  if (!textarea) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    editingNoteId = null;
+    render();
+    return;
+  }
+  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+    event.preventDefault();
+    const walkId = textarea.closest('.archive-note-editor')?.dataset.noteEditor;
+    if (walkId) saveEditedNote(walkId);
+  }
+}
+
 function handleListClick(event) {
+  const editNoteBtn = event.target.closest('[data-edit-note]');
+  if (editNoteBtn) {
+    const id = editNoteBtn.dataset.editNote;
+    editingNoteId = editingNoteId === id ? null : id;
+    render();
+    if (editingNoteId) {
+      const textarea = document.querySelector(`.archive-note-editor[data-note-editor="${CSS.escape(id)}"] .archive-note-input`);
+      if (textarea) {
+        textarea.focus();
+        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+      }
+    }
+    return;
+  }
+
+  if (event.target.closest('[data-cancel-note]')) {
+    editingNoteId = null;
+    render();
+    return;
+  }
+
+  const saveNoteBtn = event.target.closest('[data-save-note]');
+  if (saveNoteBtn) {
+    saveEditedNote(saveNoteBtn.dataset.saveNote);
+    return;
+  }
+
   const exportBtn = event.target.closest('[data-export-archive]');
   if (exportBtn) {
     const walk = state.archive.find((w) => w.id === exportBtn.dataset.exportArchive);
@@ -160,6 +292,8 @@ function handleListClick(event) {
     weatherFilter = 'all';
     const search = $('#archive-search');
     if (search) search.value = '';
+    const clearBtn = $('#btn-archive-search-clear');
+    if (clearBtn) clearBtn.hidden = true;
     render();
     return;
   }
@@ -170,6 +304,7 @@ function handleListClick(event) {
   const id = deleteBtn.dataset.deleteArchive;
   const index = state.archive.findIndex((w) => w.id === id);
   if (index < 0) return;
+  if (editingNoteId === id) editingNoteId = null;
   const [removed] = state.archive.splice(index, 1);
   persist.archive();
   render();

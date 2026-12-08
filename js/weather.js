@@ -58,10 +58,41 @@ function getPosition(timeoutMs) {
   });
 }
 
+const WEATHER_CACHE_KEY = 'citywalk_weather_cache_v1';
+const WEATHER_CACHE_TTL_MS = 15 * 60 * 1000;
+
+function readWeatherCache() {
+  try {
+    const raw = window.sessionStorage.getItem(WEATHER_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Date.now() - parsed.at > WEATHER_CACHE_TTL_MS) {
+      return null;
+    }
+    return parsed.data || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeWeatherCache(data) {
+  try {
+    window.sessionStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({ at: Date.now(), data }));
+  } catch {
+    // 忽略隐私模式等存储限制
+  }
+}
+
 /**
  * 查询此刻天气。成功返回 interpretOpenMeteo 的结果；失败抛出错误。
+ * 15 分钟内优先复用会话缓存，减少重复定位耗时。
  */
-export async function detectCurrentWeather({ timeoutMs = 9000 } = {}) {
+export async function detectCurrentWeather({ timeoutMs = 9000, force = false } = {}) {
+  if (!force) {
+    const cached = readWeatherCache();
+    if (cached) return { ...cached, cached: true };
+  }
+
   const position = await getPosition(timeoutMs);
   const { latitude, longitude } = position.coords;
   const url =
@@ -76,7 +107,9 @@ export async function detectCurrentWeather({ timeoutMs = 9000 } = {}) {
     const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) throw new Error(`http-${response.status}`);
     const data = await response.json();
-    return interpretOpenMeteo(data);
+    const result = interpretOpenMeteo(data);
+    writeWeatherCache(result);
+    return result;
   } finally {
     window.clearTimeout(timer);
   }

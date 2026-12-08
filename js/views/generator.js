@@ -14,6 +14,8 @@ import {
   prefersReducedMotion,
   haptic,
   sleep,
+  debounce,
+  on,
   emit,
 } from '../utils.js';
 import { state, persist } from '../store.js';
@@ -46,8 +48,11 @@ const RING_LENGTH = 238.76;
 
 let compass = null;
 let liveHeading = null;
+let wasAligned = false;
 let countdownTimer = null;
+let lastDateKey = dateKey();
 let lastSavedSec = 0;
+let noteDirty = false;
 
 const timer = createTimer({
   onTick: (sec, targetSec) => {
@@ -76,6 +81,13 @@ function flushTimerIfRunning() {
   }
 }
 
+function flushNoteIfDirty() {
+  if (!noteDirty || !state.activeWalk) return;
+  noteDirty = false;
+  persist.activeWalk();
+  syncToArchive();
+}
+
 // ============================================================================
 // 挂载
 // ============================================================================
@@ -92,9 +104,19 @@ export function mountGenerator() {
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) flushTimerIfRunning();
+    if (document.hidden) {
+      flushTimerIfRunning();
+      flushNoteIfDirty();
+      if (isLiveHeadingActive()) stopLive();
+    }
   });
-  window.addEventListener('pagehide', flushTimerIfRunning);
+  window.addEventListener('pagehide', () => {
+    flushTimerIfRunning();
+    flushNoteIfDirty();
+  });
+  on('view:changed', ({ to }) => {
+    if (to !== 'generator' && isLiveHeadingActive()) stopLive();
+  });
 
   const countEl = $('#hero-task-count');
   if (countEl) countEl.textContent = String(TASK_LIBRARY.length);
@@ -240,6 +262,8 @@ async function handleAutoWeather() {
     renderConfigurator();
     const meta = getOptionMeta('weather', result.id);
     const temp = result.tempC !== null ? ` · ${result.tempC}°C` : '';
+    const labelEl = btn.querySelector('span');
+    if (labelEl) labelEl.textContent = result.tempC !== null ? `${meta.label} · ${result.tempC}°C` : meta.label;
     showToast(`已按此刻天气选择：${meta.label}${temp}`, { iconName: OPTION_ICONS.weather[result.id], duration: 3600 });
   } catch {
     const byTime = weatherByTime();
@@ -266,9 +290,15 @@ function renderDailyState() {
 }
 
 function updateCountdown() {
+  const now = new Date();
+  const currentKey = dateKey(now);
+  if (currentKey !== lastDateKey) {
+    lastDateKey = currentKey;
+    renderDailyState();
+    emit('date:changed');
+  }
   const el = $('#daily-countdown');
   if (!el) return;
-  const now = new Date();
   const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const diff = Math.max(0, Math.floor((next - now) / 1000));
   const h = String(Math.floor(diff / 3600)).padStart(2, '0');
@@ -290,6 +320,16 @@ function bindDaily() {
     if (state.activeWalk && state.activeWalk.daily && state.activeWalk.dailyKey === key) {
       $('#script-section')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
       showToast('你已经在今天的限定剧本里啦', { iconName: 'gift' });
+      return;
+    }
+    const archivedDaily = state.archive.find((w) => w.daily && w.dailyKey === key);
+    if (archivedDaily) {
+      if (!(await confirmDiscardProgress())) return;
+      state.activeWalk = JSON.parse(JSON.stringify(archivedDaily));
+      persist.activeWalk();
+      renderWalkScript({ animateCompass: false, animateStamp: false });
+      $('#script-section')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      showToast('已调出今天已存档的限定剧本', { iconName: 'gift' });
       return;
     }
     if (!(await confirmDiscardProgress())) return;
@@ -716,14 +756,8 @@ function bindScript() {
   });
 
   let noteTimer = null;
-  $('#walk-note')?.addEventListener('input', (event) => {
-    const walk = state.activeWalk;
-    if (!walk) return;
-    walk.note = event.target.value;
-    updateNoteCount(walk.note.length);
-    persist.activeWalk();
-    syncToArchive();
-
+  const debouncedSaveNote = debounce(() => {
+    flushNoteIfDirty();
     const status = $('#note-status');
     if (status) {
       status.textContent = '已自动保存';
@@ -734,10 +768,27 @@ function bindScript() {
         status.classList.remove('is-saved');
       }, 1600);
     }
-  });
+  }, 300);
 
-  $('#btn-finish-walk')?.addEventListener('click', () => sealWalk());
-  $('#btn-preview-ticket')?.addEventListener('click', () => openTicketModal(state.activeWalk));
+  const noteEl = $('#walk-note');
+  noteEl?.addEventListener('input', (event) => {
+    const walk = state.activeWalk;
+    if (!walk) return;
+    walk.note = event.target.value;
+    noteDirty = true;
+    updateNoteCount(walk.note.length);
+    debouncedSaveNote();
+  });
+  noteEl?.addEventListener('blur', flushNoteIfDirty);
+
+  $('#btn-finish-walk')?.addEventListener('click', () => {
+    flushNoteIfDirty();
+    sealWalk();
+  });
+  $('#btn-preview-ticket')?.addEventListener('click', () => {
+    flushNoteIfDirty();
+    openTicketModal(state.activeWalk);
+  });
   $('#btn-redraw-all')?.addEventListener('click', async () => {
     if (state.isUnboxing) return;
     if (!(await confirmDiscardProgress())) return;
@@ -785,6 +836,7 @@ function toggleLiveCompass() {
 function stopLive() {
   stopLiveHeading();
   liveHeading = null;
+  wasAligned = false;
   compass?.setLive(false);
   const btn = $('#btn-live-compass');
   if (btn) {
@@ -802,6 +854,8 @@ function updateLiveHint() {
 
   const delta = angleDelta(liveHeading, walk.compass.degree);
   const aligned = delta <= 12;
+  if (aligned && !wasAligned) haptic(20);
+  wasAligned = aligned;
   compass?.setAligned(aligned);
 
   hint.hidden = false;

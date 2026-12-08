@@ -194,7 +194,43 @@
 
 .search-field .input {
   padding-left: 38px;
+  padding-right: 36px;
   min-height: 40px;
+}
+
+.search-field .input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+.search-clear {
+  position: absolute;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  color: var(--ink-3);
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+
+.search-clear:hover {
+  color: var(--ink);
+  background: var(--paper-3);
+}
+
+.search-clear .icon {
+  position: static;
+  width: 15px;
+  height: 15px;
+  pointer-events: auto;
+}
+
+.archive-result-meta {
+  margin: -8px 0 14px;
+  font-size: 0.76rem;
+  color: var(--ink-3);
 }
 
 .archive-list {
@@ -316,6 +352,35 @@
   font-family: var(--font-serif);
   font-size: 0.92rem;
   line-height: 1.65;
+}
+
+.archive-card.is-editing-note {
+  border-color: var(--accent);
+}
+
+.archive-note-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.archive-note-input {
+  min-height: 82px;
+  font-family: var(--font-serif);
+  font-size: 0.92rem;
+}
+
+.archive-note-editor-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.archive-note-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .archive-foot {

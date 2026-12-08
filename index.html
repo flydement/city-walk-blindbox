@@ -513,10 +513,14 @@
           <label class="search-field">
             <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
             <input type="search" id="archive-search" class="input" placeholder="搜索标题、笔记或任务…" autocomplete="off" />
+            <button type="button" id="btn-archive-search-clear" class="search-clear" aria-label="清空搜索" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+            </button>
             <span class="visually-hidden">搜索漫游足迹</span>
           </label>
           <div id="archive-filters" class="filter-chips" role="tablist" aria-label="按天气筛选"></div>
         </div>
+        <p id="archive-result-meta" class="archive-result-meta mono" hidden></p>
 
         <div id="archive-list" class="archive-list"></div>
       </section>
@@ -656,7 +660,7 @@
           <p class="about-text">
             <strong>步履盲盒</strong> · 把这一小时，交给城市与偶然。零依赖、无需登录、不收集任何个人信息。
           </p>
-          <p class="about-meta mono">v2.1 · 数据存储于浏览器 localStorage</p>
+          <p class="about-meta mono">v2.2 · 数据存储于浏览器 localStorage</p>
         </section>
       </section>
     </main>

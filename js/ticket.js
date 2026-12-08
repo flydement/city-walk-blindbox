@@ -451,7 +451,7 @@ export async function renderTicket(canvas, walk, themeId = 'paper') {
     ctx.fillText(`· ${formatDurationCN(walk.elapsedSec)}`, textColX + ctx.measureText(stepsText).width + 8, cursorY + 120);
   }
 
-  // 任务清单
+  // 任务清单（预计算总高度，防止长私藏任务标题与笔记区重叠）
   cursorY += boxH + 34;
   const doneCount = walk.tasks.filter((t) => t.done).length;
   ctx.fillStyle = theme.inkFaint;
@@ -459,8 +459,17 @@ export async function renderTicket(canvas, walk, themeId = 'paper') {
   ctx.fillText(`WALK CHECKLIST · 漫游任务 (${doneCount}/${walk.tasks.length})`, contentX, cursorY);
 
   cursorY += 20;
-  walk.tasks.forEach((task) => {
-    const cat = getCategoryMeta(task.category);
+  ctx.font = `600 18px ${SERIF}`;
+  const wrappedTasks = walk.tasks.map((task) => ({
+    task,
+    cat: getCategoryMeta(task.category),
+    lines: wrapText(ctx, task.title, contentW - 34, 2),
+  }));
+  const wrappedCount = wrappedTasks.filter((item) => item.lines.length > 1).length;
+  const taskLineHeight = wrappedCount >= 2 ? 22 : 25;
+  const taskMinHeight = wrappedCount >= 2 ? 50 : 56;
+
+  wrappedTasks.forEach(({ task, cat, lines: taskTitleLines }) => {
     const boxY = cursorY;
 
     if (task.done) {
@@ -485,18 +494,18 @@ export async function renderTicket(canvas, walk, themeId = 'paper') {
 
     ctx.fillStyle = task.done ? theme.ink : theme.inkSoft;
     ctx.font = `600 18px ${SERIF}`;
-    const taskTitleLines = wrapText(ctx, task.title, contentW - 34, 2);
-    let innerY = boxY + 39;
+    let innerY = boxY + 37;
     taskTitleLines.forEach((line) => {
       ctx.fillText(line, contentX + 32, innerY);
-      innerY += 25;
+      innerY += taskLineHeight;
     });
 
-    cursorY = Math.max(boxY + 56, innerY + 6);
+    cursorY = Math.max(boxY + taskMinHeight, innerY + 4);
   });
 
-  // 路遇笔记（限制在撕口线以上）
-  const noteTopY = Math.min(Math.max(cursorY + 24, 760), 838);
+  // 路遇笔记（自适应下移上限与行数，确保不与任务或撕口线重叠）
+  const noteTopY = Math.min(Math.max(cursorY + 18, 760), 874);
+  const compactNote = noteTopY > 838;
   ctx.strokeStyle = theme.line;
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -511,14 +520,21 @@ export async function renderTicket(canvas, walk, themeId = 'paper') {
   const noteText = walk.note && walk.note.trim() ? walk.note.trim() : '有些微小的城市风景，留在了今天的步履与微风里。';
   ctx.fillStyle = theme.ink;
   ctx.font = `400 18px ${SERIF}`;
-  const noteLines = wrapText(ctx, `“${noteText}”`, contentW - 156, 4);
-  let noteLineY = noteTopY + 60;
+  const noteLines = wrapText(ctx, `“${noteText}”`, contentW - 156, compactNote ? 3 : 4);
+  let noteLineY = noteTopY + 58;
   noteLines.forEach((line) => {
     ctx.fillText(line, contentX, noteLineY);
-    noteLineY += 30;
+    noteLineY += compactNote ? 28 : 30;
   });
 
-  drawStamp(ctx, contentX + contentW - 72, noteTopY + 102, walk.stampDateStr, Boolean(walk.stamped || doneCount === walk.tasks.length), theme);
+  drawStamp(
+    ctx,
+    contentX + contentW - 72,
+    Math.min(noteTopY + 102, perfY - 88),
+    walk.stampDateStr,
+    Boolean(walk.stamped || doneCount === walk.tasks.length),
+    theme
+  );
 
   // 撕口虚线
   ctx.save();

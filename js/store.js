@@ -68,8 +68,10 @@ function normalizeWalk(walk) {
   if (!walk || typeof walk !== 'object' || !Array.isArray(walk.tasks)) return null;
   return {
     ...walk,
+    config: { ...DEFAULT_CONFIG, ...(walk.config && typeof walk.config === 'object' ? walk.config : {}) },
     note: typeof walk.note === 'string' ? walk.note : '',
     stamped: Boolean(walk.stamped),
+    stampedAt: walk.stampedAt || null,
     elapsedSec: Number(walk.elapsedSec) > 0 ? Math.floor(Number(walk.elapsedSec)) : 0,
     daily: Boolean(walk.daily),
     dailyKey: walk.dailyKey || null,
@@ -169,6 +171,15 @@ export function exportBackup() {
   };
 }
 
+function maxSequenceFromArchive(walks) {
+  let maxSeq = 0;
+  walks.forEach((walk) => {
+    const match = typeof walk.code === 'string' && walk.code.match(/-(\d+)$/);
+    if (match) maxSeq = Math.max(maxSeq, Number(match[1]) || 0);
+  });
+  return maxSeq;
+}
+
 /**
  * 导入备份。返回 { ok, message, counts }。
  * mode = 'replace' 覆盖全部；'merge' 按 id 合并（保留现有数据）。
@@ -185,16 +196,31 @@ export function importBackup(payload, mode = 'replace') {
     .map(normalizeWalk)
     .filter(Boolean);
 
+  let addedCustom = incomingCustom.length;
+  let addedArchive = incomingArchive.length;
+
   if (mode === 'merge') {
     const customIds = new Set(state.customTasks.map((t) => t.id));
+    addedCustom = 0;
     incomingCustom.forEach((task) => {
-      if (!customIds.has(task.id)) state.customTasks.push(task);
+      if (!customIds.has(task.id)) {
+        state.customTasks.push(task);
+        addedCustom += 1;
+      }
     });
     const archiveIds = new Set(state.archive.map((w) => w.id));
+    addedArchive = 0;
     incomingArchive.forEach((walk) => {
-      if (!archiveIds.has(walk.id)) state.archive.push(walk);
+      if (!archiveIds.has(walk.id)) {
+        state.archive.push(walk);
+        addedArchive += 1;
+      }
     });
     state.archive.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+    const currentSeq = Number(readStorage(STORAGE_KEYS.SEQUENCE, 0)) || 0;
+    const nextSeq = Math.max(currentSeq, Number(payload.sequence) || 0, maxSequenceFromArchive(state.archive));
+    if (nextSeq > currentSeq) writeStorage(STORAGE_KEYS.SEQUENCE, nextSeq);
   } else {
     state.customTasks = incomingCustom;
     state.archive = incomingArchive;
@@ -202,8 +228,9 @@ export function importBackup(payload, mode = 'replace') {
     if (payload.settings && typeof payload.settings === 'object') {
       state.settings = { ...DEFAULT_SETTINGS, ...payload.settings };
     }
-    if (Number(payload.sequence) > 0) {
-      writeStorage(STORAGE_KEYS.SEQUENCE, Number(payload.sequence));
+    const nextSeq = Math.max(Number(payload.sequence) || 0, maxSequenceFromArchive(state.archive));
+    if (nextSeq > 0) {
+      writeStorage(STORAGE_KEYS.SEQUENCE, nextSeq);
     }
   }
 
@@ -214,7 +241,7 @@ export function importBackup(payload, mode = 'replace') {
 
   return {
     ok: true,
-    counts: { customTasks: incomingCustom.length, archive: incomingArchive.length },
+    counts: { customTasks: addedCustom, archive: addedArchive },
     message: mode === 'merge' ? '已合并备份数据' : '已恢复备份数据',
   };
 }

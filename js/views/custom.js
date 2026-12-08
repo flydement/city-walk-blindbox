@@ -6,7 +6,7 @@ import { state, persist } from '../store.js';
 import { TASK_CATEGORIES, TASK_LIBRARY } from '../data.js';
 import { getCategoryMeta } from '../matcher.js';
 import { computeStats, evaluateAchievements } from '../achievements.js';
-import { showToast } from '../ui.js';
+import { showToast, bindRadioGroupKeys } from '../ui.js';
 
 const BUDGET_LABELS = { '0': '0 元白嫖', '20': '20 元小确幸', '50': '50 元微奢' };
 let activeFilter = 'all';
@@ -15,7 +15,9 @@ let editingId = null;
 export function mountCustom() {
   $('#custom-form')?.addEventListener('submit', handleSubmit);
   $('#custom-list')?.addEventListener('click', handleListClick);
-  $('#custom-filters')?.addEventListener('click', handleFilterClick);
+  const filters = $('#custom-filters');
+  bindRadioGroupKeys(filters, '[role="tab"]');
+  filters?.addEventListener('click', handleFilterClick);
   $('#btn-custom-cancel')?.addEventListener('click', exitEditMode);
 
   $('#custom-title')?.addEventListener('input', updateCharCounts);
@@ -25,7 +27,7 @@ export function mountCustom() {
     if (editingId && !state.customTasks.some((t) => t.id === editingId)) {
       exitEditMode({ silent: true });
     }
-    render();
+    if (state.currentView === 'custom') render();
   });
 
   updateCharCounts();

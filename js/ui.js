@@ -55,7 +55,7 @@ export function showToast(message, options = {}) {
 // 弹窗（含焦点陷阱与 Esc 关闭）
 // ============================================================================
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-let lastFocused = null;
+const modalStack = [];
 
 function focusables(root) {
   return $$(FOCUSABLE, root).filter((el) => el.offsetParent !== null || el === document.activeElement);
@@ -63,7 +63,7 @@ function focusables(root) {
 
 export function openModal(modal) {
   if (!modal) return;
-  lastFocused = document.activeElement;
+  modalStack.push({ modal, lastFocused: document.activeElement });
   modal.hidden = false;
   document.body.style.overflow = 'hidden';
   document.body.classList.add('modal-open');
@@ -74,12 +74,24 @@ export function openModal(modal) {
 export function closeModal(modal) {
   if (!modal || modal.hidden) return;
   modal.hidden = true;
-  document.body.style.overflow = '';
-  document.body.classList.remove('modal-open');
-  if (lastFocused && typeof lastFocused.focus === 'function') {
-    lastFocused.focus({ preventScroll: true });
+
+  let restoredFocus = null;
+  for (let i = modalStack.length - 1; i >= 0; i -= 1) {
+    if (modalStack[i].modal === modal) {
+      restoredFocus = modalStack[i].lastFocused;
+      modalStack.splice(i, 1);
+      break;
+    }
   }
-  lastFocused = null;
+
+  const hasOpenModal = modalStack.some((entry) => entry.modal && !entry.modal.hidden);
+  if (!hasOpenModal) {
+    document.body.style.overflow = '';
+    document.body.classList.remove('modal-open');
+  }
+  if (restoredFocus && typeof restoredFocus.focus === 'function') {
+    restoredFocus.focus({ preventScroll: true });
+  }
 }
 
 /** 给弹窗绑定关闭与焦点陷阱；在模块初始化时调用一次 */

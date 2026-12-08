@@ -34,8 +34,12 @@ export function mountProfile() {
   $('#import-file')?.addEventListener('change', handleImport);
   $('#btn-clear-data')?.addEventListener('click', handleClear);
 
-  on('archive:changed', render);
-  on('custom:changed', render);
+  on('archive:changed', () => {
+    if (state.currentView === 'profile') render();
+  });
+  on('custom:changed', () => {
+    if (state.currentView === 'profile') render();
+  });
   on('settings:changed', syncSettings);
 
   syncSettings();

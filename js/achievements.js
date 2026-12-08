@@ -55,6 +55,8 @@ export function computeStats(archive = [], customTasks = []) {
     dayKeys: new Set(),
   };
 
+  const dailyKeys = new Set();
+
   archive.forEach((walk) => {
     stats.walks += 1;
     const done = walk.tasks.filter((t) => t.done).length;
@@ -63,7 +65,7 @@ export function computeStats(archive = [], customTasks = []) {
     stats.steps += Number(walk.estimatedSteps) || 0;
     stats.elapsed += Number(walk.elapsedSec) || 0;
     if (walk.note && walk.note.trim()) stats.notes += 1;
-    if (walk.daily) stats.daily += 1;
+    if (walk.daily) dailyKeys.add(walk.dailyKey || walk.id);
 
     const config = walk.config || {};
     inc(stats.byWeather, config.weather);
@@ -74,6 +76,8 @@ export function computeStats(archive = [], customTasks = []) {
     const key = walkDateKey(walk);
     if (key) stats.dayKeys.add(key);
   });
+
+  stats.daily = dailyKeys.size;
 
   const streaks = computeStreaks(stats.dayKeys);
   stats.bestStreak = streaks.best;

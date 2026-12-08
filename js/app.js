@@ -2,7 +2,7 @@
  * 步履盲盒 · City Walk Blind Box
  * 应用入口：载入状态、挂载各视图、导航与主题、Service Worker 注册
  */
-import { $, $$, formatChineseDate, formatShortDate, on, prefersReducedMotion } from './utils.js';
+import { $, $$, formatChineseDate, formatShortDate, on, emit, prefersReducedMotion } from './utils.js';
 import { state, loadState, persist } from './store.js';
 import { applySettings, resolveDark } from './ui.js';
 import { mountGenerator, refreshGenerator } from './views/generator.js';
@@ -13,11 +13,20 @@ import { mountTicketModal } from './ticket-modal.js';
 
 const VIEWS = ['generator', 'custom', 'archive', 'profile'];
 
+function renderMastheadDate(now = new Date()) {
+  const dateEl = $('#masthead-date');
+  if (!dateEl) return;
+  dateEl.innerHTML =
+    `<span class="date-full">${formatChineseDate(now)}</span>` +
+    `<span class="date-short">${formatShortDate(now)}</span>`;
+}
+
 // ============================================================================
 // 导航
 // ============================================================================
 function switchView(name, { updateHash = true, scroll = true } = {}) {
   const target = VIEWS.includes(name) ? name : 'generator';
+  const prev = state.currentView;
   state.currentView = target;
 
   VIEWS.forEach((view) => {
@@ -38,6 +47,7 @@ function switchView(name, { updateHash = true, scroll = true } = {}) {
   if (target === 'archive') renderArchive();
   if (target === 'profile') renderProfile();
 
+  if (prev !== target) emit('view:changed', { from: prev, to: target });
   if (updateHash) window.history.replaceState(null, '', `#${target}`);
   if (scroll) window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 }
@@ -75,6 +85,7 @@ function bindNavigation() {
 
   on('archive:changed', updateCounters);
   on('custom:changed', updateCounters);
+  on('date:changed', () => renderMastheadDate(new Date()));
   on('nav:goto', (viewName) => {
     if (viewName) switchView(viewName);
   });
@@ -151,14 +162,7 @@ function setupPwa() {
 function init() {
   loadState();
   applySettings(state.settings);
-
-  const dateEl = $('#masthead-date');
-  if (dateEl) {
-    const now = new Date();
-    dateEl.innerHTML =
-      `<span class="date-full">${formatChineseDate(now)}</span>` +
-      `<span class="date-short">${formatShortDate(now)}</span>`;
-  }
+  renderMastheadDate(new Date());
 
   mountGenerator();
   mountCustom();

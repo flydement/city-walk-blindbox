@@ -140,6 +140,7 @@ ul, ol {
 button, input, select, textarea {
   font: inherit;
   color: inherit;
+  touch-action: manipulation;
 }
 
 button {
@@ -152,6 +153,7 @@ button {
 a {
   color: inherit;
   text-decoration: none;
+  touch-action: manipulation;
 }
 
 fieldset {

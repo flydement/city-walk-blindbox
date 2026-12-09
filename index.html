@@ -520,7 +520,13 @@
           </label>
           <div id="archive-filters" class="filter-chips" role="tablist" aria-label="按天气筛选"></div>
         </div>
-        <p id="archive-result-meta" class="archive-result-meta mono" hidden></p>
+        <div class="archive-meta-bar">
+          <p id="archive-result-meta" class="archive-result-meta mono" hidden></p>
+          <button type="button" id="btn-archive-sort" class="btn btn-quiet btn-sm archive-sort-btn" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>
+            <span>最新优先</span>
+          </button>
+        </div>
 
         <div id="archive-list" class="archive-list"></div>
       </section>
@@ -575,8 +581,11 @@
               <div id="heatmap" class="heatmap" role="img" aria-label="最近 12 周的漫游热力图"></div>
             </div>
           </div>
-          <div class="heatmap-legend" aria-hidden="true">
-            <span>少</span><i class="heat heat-0"></i><i class="heat heat-1"></i><i class="heat heat-2"></i><i class="heat heat-3"></i><span>多</span>
+          <div class="heatmap-foot">
+            <p id="heatmap-detail" class="heatmap-detail" aria-live="polite">点击任意日期格，查看当天的漫游记录</p>
+            <div class="heatmap-legend" aria-hidden="true">
+              <span>少</span><i class="heat heat-0"></i><i class="heat heat-1"></i><i class="heat heat-2"></i><i class="heat heat-3"></i><span>多</span>
+            </div>
           </div>
         </section>
 
@@ -660,7 +669,7 @@
           <p class="about-text">
             <strong>步履盲盒</strong> · 把这一小时，交给城市与偶然。零依赖、无需登录、不收集任何个人信息。
           </p>
-          <p class="about-meta mono">v2.2 · 数据存储于浏览器 localStorage</p>
+          <p class="about-meta mono">v2.3 · 数据存储于浏览器 localStorage</p>
         </section>
       </section>
     </main>

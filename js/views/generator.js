@@ -45,6 +45,7 @@ const OPTION_ICONS = {
 
 const PLANNED_MINUTES = { '15m': 15, '30m': 30, '60m': 60, halfday: 240 };
 const RING_LENGTH = 238.76;
+const DEFAULT_DOC_TITLE = document.title || '步履盲盒 · 城市散步盲盒生成器';
 
 let compass = null;
 let liveHeading = null;
@@ -116,6 +117,7 @@ export function mountGenerator() {
   });
   on('view:changed', ({ to }) => {
     if (to !== 'generator' && isLiveHeadingActive()) stopLive();
+    if (to === 'generator' && state.activeWalk) renderNote();
   });
 
   const countEl = $('#hero-task-count');
@@ -256,7 +258,7 @@ async function handleAutoWeather() {
   btn.classList.add('is-loading');
 
   try {
-    const result = await detectCurrentWeather();
+    const result = await detectCurrentWeather({ force: Boolean(state.weatherInfo) });
     state.config.weather = result.id;
     state.weatherInfo = result;
     renderConfigurator();
@@ -561,8 +563,10 @@ function updateFinishButton() {
 }
 
 function updateTimerUI(sec, targetSec) {
+  const clock = formatClock(sec);
   const text = $('#timer-text');
-  if (text) text.textContent = formatClock(sec);
+  if (text) text.textContent = clock;
+  if (timer.running) document.title = `${clock} · 步履盲盒`;
 
   const ratio = targetSec > 0 ? Math.min(1, sec / targetSec) : 0;
   const ring = $('#timer-ring-fill');
@@ -583,6 +587,9 @@ function updateTimerUI(sec, targetSec) {
 }
 
 function updateTimerButton() {
+  if (!timer.running && document.title !== DEFAULT_DOC_TITLE) {
+    document.title = DEFAULT_DOC_TITLE;
+  }
   const btn = $('#btn-timer-toggle');
   if (!btn) return;
   btn.innerHTML = timer.running

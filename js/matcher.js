@@ -45,9 +45,15 @@ export function getBudgetAllowedTiers(selectedBudget) {
 
 /** 距离上次完成该任务过去了多少分钟（没有记录则视为很久以前） */
 function minutesSince(taskId) {
-  const walk = state.archive.find((w) => w.tasks.some((t) => t.id === taskId && t.done));
-  if (!walk) return Infinity;
-  return (Date.now() - new Date(walk.createdAt).getTime()) / 60000;
+  let latest = -Infinity;
+  for (let i = 0; i < state.archive.length; i += 1) {
+    const walk = state.archive[i];
+    if (!walk.tasks.some((t) => t.id === taskId && t.done)) continue;
+    const ts = new Date(walk.createdAt).getTime();
+    if (!Number.isNaN(ts) && ts > latest) latest = ts;
+  }
+  if (latest === -Infinity) return Infinity;
+  return Math.max(0, (Date.now() - latest) / 60000);
 }
 
 // ============================================================================
@@ -250,12 +256,35 @@ export function createDailyWalkScript(key) {
   return buildWalk(config, { rng, customTasks: [], dailyKey: key });
 }
 
-/** 单独重抽某一条任务 */
+const rerollHistory = new WeakMap();
+
+/** 单独重抽某一条任务（同一盒内连续重抽尽量不重复已跳过的条目） */
 export function rerollTask(walk, index) {
   const current = walk.tasks[index];
   if (!current) return null;
-  const excludeIds = new Set(walk.tasks.map((t) => t.id));
-  return pickTaskForCategory(current.category, walk.config, excludeIds, {
-    customTasks: walk.daily ? [] : state.customTasks,
-  });
+
+  let byCategory = rerollHistory.get(walk);
+  if (!byCategory) {
+    byCategory = new Map();
+    rerollHistory.set(walk, byCategory);
+  }
+  let skipped = byCategory.get(current.category);
+  if (!skipped) {
+    skipped = new Set();
+    byCategory.set(current.category, skipped);
+  }
+  skipped.add(current.id);
+
+  const customTasks = walk.daily ? [] : state.customTasks;
+  const activeIds = new Set(walk.tasks.map((t) => t.id));
+  const excludeIds = new Set([...activeIds, ...skipped]);
+  let picked = pickTaskForCategory(current.category, walk.config, excludeIds, { customTasks });
+
+  // 候选池已全部轮询过一遍时清空跳过记录，仅排除当前任务重新抽取
+  if (!picked || excludeIds.has(picked.id)) {
+    skipped.clear();
+    skipped.add(current.id);
+    picked = pickTaskForCategory(current.category, walk.config, activeIds, { customTasks });
+  }
+  return picked;
 }

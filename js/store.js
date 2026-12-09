@@ -223,7 +223,7 @@ export function importBackup(payload, mode = 'replace') {
     if (nextSeq > currentSeq) writeStorage(STORAGE_KEYS.SEQUENCE, nextSeq);
   } else {
     state.customTasks = incomingCustom;
-    state.archive = incomingArchive;
+    state.archive = incomingArchive.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     state.activeWalk = normalizeWalk(payload.activeWalk);
     if (payload.settings && typeof payload.settings === 'object') {
       state.settings = { ...DEFAULT_SETTINGS, ...payload.settings };

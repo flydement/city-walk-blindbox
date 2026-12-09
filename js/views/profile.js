@@ -33,6 +33,12 @@ export function mountProfile() {
   });
   $('#import-file')?.addEventListener('change', handleImport);
   $('#btn-clear-data')?.addEventListener('click', handleClear);
+  $('#heatmap')?.addEventListener('click', (event) => {
+    const cell = event.target.closest('[data-heat-date]');
+    if (!cell || cell.disabled) return;
+    selectedHeatKey = selectedHeatKey === cell.dataset.heatDate ? null : cell.dataset.heatDate;
+    render();
+  });
 
   on('archive:changed', () => {
     if (state.currentView === 'profile') render();
@@ -71,6 +77,8 @@ function setText(selector, value) {
   if (el) el.textContent = value;
 }
 
+let selectedHeatKey = null;
+
 // ============================================================================
 // 步履日历（最近 12 周）
 // ============================================================================
@@ -79,10 +87,12 @@ function renderHeatmap(stats) {
   const monthsEl = $('#heatmap-months');
   if (!root) return;
 
-  const counts = new Map();
+  const walksByDay = new Map();
   state.archive.forEach((walk) => {
     const key = walkDateKey(walk);
-    if (key) counts.set(key, (counts.get(key) || 0) + 1);
+    if (!key) return;
+    if (!walksByDay.has(key)) walksByDay.set(key, []);
+    walksByDay.get(key).push(walk);
   });
 
   const today = new Date();
@@ -101,7 +111,8 @@ function renderHeatmap(stats) {
     for (let day = 0; day < 7; day += 1) {
       const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + week * 7 + day);
       const key = dateKey(date);
-      const count = counts.get(key) || 0;
+      const dayWalks = walksByDay.get(key) || [];
+      const count = dayWalks.length;
       const level = count === 0 ? 0 : count === 1 ? 1 : count === 2 ? 2 : 3;
       const future = date.getTime() > today.getTime();
       if (day === 0 && date.getMonth() !== lastMonth) {
@@ -109,7 +120,7 @@ function renderHeatmap(stats) {
         lastMonth = date.getMonth();
       }
       cells.push(
-        `<i class="heat-cell heat-${level}${future ? ' is-future' : ''}${key === todayKey ? ' is-today' : ''}" title="${key} · ${count} 次漫游"></i>`
+        `<button type="button" class="heat-cell heat-${level}${future ? ' is-future' : ''}${key === todayKey ? ' is-today' : ''}${key === selectedHeatKey ? ' is-selected' : ''}" data-heat-date="${key}" aria-label="${key}，${count} 次漫游" title="${key} · ${count} 次漫游"${future ? ' disabled' : ''}></button>`
       );
     }
     months.push(`<span>${label}</span>`);
@@ -120,6 +131,38 @@ function renderHeatmap(stats) {
 
   const streak = $('#heatmap-streak');
   if (streak) streak.textContent = `连续 ${stats.currentStreak} 天 · 最长 ${stats.bestStreak} 天`;
+
+  renderHeatmapDetail(walksByDay);
+}
+
+function renderHeatmapDetail(walksByDay) {
+  const detail = $('#heatmap-detail');
+  if (!detail) return;
+  if (!selectedHeatKey) {
+    detail.textContent = '点击任意日期格，查看当天的漫游记录';
+    detail.classList.remove('has-walks');
+    return;
+  }
+  const dayWalks = walksByDay.get(selectedHeatKey) || [];
+  if (dayWalks.length === 0) {
+    detail.textContent = `${selectedHeatKey} · 这一天还没有漫游记录`;
+    detail.classList.remove('has-walks');
+    return;
+  }
+  const titles = dayWalks
+    .slice(0, 2)
+    .map((w) => `《${w.title}》`)
+    .join('、');
+  const suffix = dayWalks.length > 2 ? ` 等 ${dayWalks.length} 次` : '';
+  detail.textContent = `${selectedHeatKey} · ${dayWalks.length} 次漫游：${titles}${suffix}`;
+  detail.classList.add('has-walks');
+}
+
+function formatBadgeProgress(badge) {
+  if (badge.id === 'slow-walker') {
+    return `${formatNumber(Math.round(badge.value / 60))} / ${formatNumber(Math.round(badge.target / 60))} 分钟`;
+  }
+  return `${formatNumber(badge.value)} / ${formatNumber(badge.target)}`;
 }
 
 // ============================================================================
@@ -145,7 +188,10 @@ function renderBadges(stats) {
           ${
             badge.unlocked
               ? ''
-              : `<div class="badge-progress" role="progressbar" aria-label="${escapeHtml(badge.name)} 进度" aria-valuenow="${badge.value}" aria-valuemin="0" aria-valuemax="${badge.target}"><i style="width: ${Math.round(badge.ratio * 100)}%"></i></div>`
+              : `<div class="badge-progress-row">
+                  <div class="badge-progress" role="progressbar" aria-label="${escapeHtml(badge.name)} 进度" aria-valuenow="${badge.value}" aria-valuemin="0" aria-valuemax="${badge.target}"><i style="width: ${Math.round(badge.ratio * 100)}%"></i></div>
+                  <span class="badge-progress-text mono">${escapeHtml(formatBadgeProgress(badge))}</span>
+                </div>`
           }
         </div>
       </div>`

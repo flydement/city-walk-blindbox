@@ -175,6 +175,16 @@ function handleSubmit(event) {
     return;
   }
 
+  const normalizedTitle = title.toLowerCase();
+  const duplicate = state.customTasks.find(
+    (t) => t.id !== editingId && t.title.trim().toLowerCase() === normalizedTitle
+  );
+  if (duplicate) {
+    titleInput.focus();
+    showToast('私藏任务池里已经有一条同名任务了', { iconName: 'info' });
+    return;
+  }
+
   if (editingId) {
     const existing = state.customTasks.find((t) => t.id === editingId);
     if (existing) {

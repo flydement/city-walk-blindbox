@@ -227,10 +227,26 @@
   pointer-events: auto;
 }
 
-.archive-result-meta {
+.archive-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   margin: -8px 0 14px;
+  min-height: 28px;
+}
+
+.archive-meta-bar:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.archive-result-meta {
   font-size: 0.76rem;
   color: var(--ink-3);
+}
+
+.archive-sort-btn {
+  margin-left: auto;
 }
 
 .archive-list {
@@ -520,23 +536,32 @@
 }
 
 .heat-cell {
+  display: block;
+  width: 100%;
   aspect-ratio: 1;
   border-radius: 5px;
   background: var(--paper-4);
-  transition: transform 0.15s ease;
+  transition: transform 0.15s ease, outline-color 0.15s ease;
 }
 
-.heat-cell:hover {
+.heat-cell:not(:disabled):hover {
   transform: scale(1.18);
 }
 
 .heat-cell.is-future {
   opacity: 0.35;
+  cursor: default;
 }
 
 .heat-cell.is-today {
   outline: 2px solid var(--ink);
   outline-offset: 1px;
+}
+
+.heat-cell.is-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  transform: scale(1.14);
 }
 
 .heat-1 {
@@ -551,12 +576,31 @@
   background: var(--accent);
 }
 
+.heatmap-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.heatmap-detail {
+  font-size: 0.8rem;
+  color: var(--ink-3);
+}
+
+.heatmap-detail.has-walks {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
 .heatmap-legend {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 5px;
-  margin-top: 10px;
+  margin-left: auto;
   font-size: 0.72rem;
   color: var(--ink-3);
 }
@@ -639,12 +683,26 @@
   color: var(--ink-2);
 }
 
-.badge-progress {
+.badge-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-top: 7px;
+}
+
+.badge-progress {
+  flex: 1;
+  min-width: 0;
   height: 4px;
   border-radius: var(--radius-pill);
   background: var(--line);
   overflow: hidden;
+}
+
+.badge-progress-text {
+  flex: none;
+  font-size: 0.68rem;
+  color: var(--ink-3);
 }
 
 .badge-progress i {

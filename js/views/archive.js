@@ -1,15 +1,17 @@
 /**
  * 步履盲盒 · 漫游足迹视图（搜索、筛选、行内补写笔记、导出、删除）
  */
-import { $, icon, escapeHtml, on, formatDurationCN, debounce } from '../utils.js';
+import { $, icon, escapeHtml, on, emit, formatDurationCN, debounce } from '../utils.js';
 import { state, persist } from '../store.js';
 import { CONFIG_OPTIONS } from '../data.js';
 import { getOptionMeta } from '../matcher.js';
+import { computeStats, evaluateAchievements } from '../achievements.js';
 import { showToast, bindRadioGroupKeys } from '../ui.js';
 import { openTicketModal } from '../ticket-modal.js';
 
 let query = '';
 let weatherFilter = 'all';
+let sortOrder = 'desc';
 let editingNoteId = null;
 
 export function mountArchive() {
@@ -48,6 +50,11 @@ export function mountArchive() {
     render();
   });
 
+  $('#btn-archive-sort')?.addEventListener('click', () => {
+    sortOrder = sortOrder === 'desc' ? 'asc' : 'desc';
+    render();
+  });
+
   $('#archive-list')?.addEventListener('click', handleListClick);
   $('#archive-list')?.addEventListener('input', handleListInput);
   $('#archive-list')?.addEventListener('keydown', handleListKeydown);
@@ -67,7 +74,10 @@ export function renderArchive() {
 }
 
 function sortedArchive() {
-  return [...state.archive].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  return [...state.archive].sort((a, b) => {
+    const diff = new Date(b.createdAt) - new Date(a.createdAt);
+    return sortOrder === 'desc' ? diff : -diff;
+  });
 }
 
 function matches(walk) {
@@ -102,6 +112,12 @@ function render() {
         </button>`
       )
       .join('');
+  }
+
+  const sortBtn = $('#btn-archive-sort');
+  if (sortBtn) {
+    sortBtn.hidden = all.length < 2;
+    sortBtn.querySelector('span').textContent = sortOrder === 'desc' ? '最新优先' : '最早优先';
   }
 
   if (all.length === 0) {
@@ -216,6 +232,12 @@ function saveEditedNote(walkId) {
   const walk = state.archive.find((w) => w.id === walkId);
   if (!walk || !textarea) return;
 
+  const beforeUnlocked = new Set(
+    evaluateAchievements(computeStats(state.archive, state.customTasks))
+      .filter((b) => b.unlocked)
+      .map((b) => b.id)
+  );
+
   const nextNote = textarea.value.slice(0, 240);
   walk.note = nextNote;
   if (state.activeWalk && state.activeWalk.id === walk.id) {
@@ -225,7 +247,21 @@ function saveEditedNote(walkId) {
   editingNoteId = null;
   persist.archive();
   render();
-  showToast('路遇笔记已更新', { iconName: 'check' });
+
+  const newlyUnlocked = evaluateAchievements(computeStats(state.archive, state.customTasks)).filter(
+    (b) => b.unlocked && !beforeUnlocked.has(b.id)
+  );
+  if (newlyUnlocked.length > 0) {
+    const names = newlyUnlocked.map((b) => `「${b.name}」`).join(' ');
+    showToast(`路遇笔记已更新 · 解锁新徽章 ${names}`, {
+      iconName: 'trophy',
+      actionLabel: '去看看',
+      duration: 5200,
+      onAction: () => emit('nav:goto', 'profile'),
+    });
+  } else {
+    showToast('路遇笔记已更新', { iconName: 'check' });
+  }
 }
 
 function handleListInput(event) {

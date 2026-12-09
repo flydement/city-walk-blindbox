@@ -60,6 +60,24 @@ export const TICKET_THEMES = {
     speck: 'rgba(40, 70, 80, 0.035)',
     check: '#EDF1F2',
   },
+  sunset: {
+    name: '落日',
+    paper: '#FBF1E6',
+    paperAlt: '#F3E3D0',
+    ink: '#2A1D17',
+    inkSoft: '#6E4F40',
+    inkFaint: '#9A7967',
+    line: '#E4CEB9',
+    lineStrong: '#CBAE93',
+    accent: '#D2582A',
+    sage: '#5C7457',
+    stamp: '#B53524',
+    badgeBg: '#3A2319',
+    badgeFg: '#FBF1E6',
+    gold: '#B8761E',
+    speck: 'rgba(130, 72, 36, 0.04)',
+    check: '#FFF9F2',
+  },
 };
 
 const SERIF = '"Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif';
@@ -294,17 +312,20 @@ export async function renderTicket(canvas, walk, themeId = 'paper') {
   }
 
   const ctx = canvas.getContext('2d');
-  const W = canvas.width;
-  const H = canvas.height;
+  const W = 880;
+  const H = 1280;
+  const scaleX = canvas.width / W;
+  const scaleY = canvas.height / H;
   const padX = 44;
   const padY = 28;
   const ticketW = W - padX * 2;
   const ticketH = H - padY * 2;
   const perfY = 1072;
 
-  ctx.clearRect(0, 0, W, H);
-
   ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(scaleX, scaleY);
   ticketPath(ctx, padX, padY, ticketW, ticketH, perfY);
   ctx.fillStyle = theme.paper;
   ctx.fill();

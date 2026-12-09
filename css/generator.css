@@ -1052,13 +1052,71 @@
   color: var(--ink-3);
 }
 
+.task-item.is-locked {
+  border-color: color-mix(in srgb, var(--gold) 52%, var(--line));
+}
+
+.task-locked-badge {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.task-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: center;
+}
+
+.task-lock {
+  padding: 5px 8px;
+  min-width: 32px;
+}
+
+.task-lock.is-active {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
 .task-reroll {
   align-self: center;
+}
+
+.task-reroll:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
 }
 
 /* --------------------------------------------------------------------------
    路遇笔记 + 盖章处
    -------------------------------------------------------------------------- */
+.note-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.note-prompt-chip {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--paper-2);
+  font-size: 0.74rem;
+  color: var(--ink-2);
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.note-prompt-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
 .note-block {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 148px;
@@ -1314,7 +1372,7 @@
     padding: 13px 12px 13px 14px;
   }
 
-  .task-reroll {
+  .task-actions {
     grid-column: 2;
     justify-self: start;
     margin-top: 4px;

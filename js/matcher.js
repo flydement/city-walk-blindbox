@@ -170,6 +170,7 @@ export function pickTaskForCategory(categoryId, config, excludeIds = new Set(), 
     isCustom: Boolean(chosen.isCustom),
     done: false,
     doneAt: null,
+    locked: false,
   };
 }
 
@@ -199,15 +200,22 @@ export function generateCompassData(durationId, prevDegree = null, rng = Math.ra
 // ============================================================================
 // 剧本生成
 // ============================================================================
-function buildWalk(config, { rng = Math.random, customTasks = state.customTasks, dailyKey = null } = {}) {
+function buildWalk(config, { rng = Math.random, customTasks = state.customTasks, dailyKey = null, lockedByCategory = null } = {}) {
   const now = new Date();
   const durationMeta = getOptionMeta('duration', config.duration);
   const [minSteps, maxSteps] = durationMeta.stepsRange;
   const estimatedSteps = Math.round(randomInt(minSteps, maxSteps, rng) / 50) * 50;
 
   const excludeIds = new Set();
+  if (lockedByCategory) {
+    lockedByCategory.forEach((task) => excludeIds.add(task.id));
+  }
   const ignoreHistory = Boolean(dailyKey);
   const tasks = TASK_CATEGORIES.map((cat) => {
+    const kept = lockedByCategory && lockedByCategory.get(cat.id);
+    if (kept) {
+      return { ...kept, done: false, doneAt: null, locked: true };
+    }
     const picked = pickTaskForCategory(cat.id, config, excludeIds, { rng, customTasks, ignoreHistory });
     excludeIds.add(picked.id);
     return picked;

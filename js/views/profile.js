@@ -1,8 +1,9 @@
 /**
- * 步履盲盒 · 我的视图：统计、步履日历、徽章、偏好与数据备份
+ * 步履盲盒 · 我的视图：统计、偏好画像、步履日历、徽章、偏好与数据备份
  */
-import { $, $$, icon, escapeHtml, on, emit, dateKey, walkDateKey, formatNumber } from '../utils.js';
+import { $, $$, icon, escapeHtml, on, emit, dateKey, walkDateKey, formatNumber, formatDurationCN } from '../utils.js';
 import { state, persist, exportBackup, importBackup, clearAllData } from '../store.js';
+import { getOptionMeta } from '../matcher.js';
 import { computeStats, evaluateAchievements } from '../achievements.js';
 import { showToast, confirmDialog, bindRadioGroupKeys } from '../ui.js';
 
@@ -23,6 +24,7 @@ export function mountProfile() {
   });
 
   $('#btn-export-backup')?.addEventListener('click', handleExport);
+  $('#btn-export-markdown')?.addEventListener('click', handleExportMarkdown);
   $('#btn-import-backup')?.addEventListener('click', () => {
     importMode = 'replace';
     $('#import-file')?.click();
@@ -38,6 +40,12 @@ export function mountProfile() {
     if (!cell || cell.disabled) return;
     selectedHeatKey = selectedHeatKey === cell.dataset.heatDate ? null : cell.dataset.heatDate;
     render();
+  });
+  $('#heatmap-detail')?.addEventListener('click', (event) => {
+    const jumpBtn = event.target.closest('[data-jump-date]');
+    if (!jumpBtn) return;
+    emit('archive:filter-date', jumpBtn.dataset.jumpDate);
+    emit('nav:goto', 'archive');
   });
 
   on('archive:changed', () => {
@@ -68,8 +76,86 @@ function render() {
   setText('#stat-total-time', formatNumber(Math.round(stats.elapsed / 60)));
   setText('#stat-total-notes', formatNumber(stats.notes));
 
+  renderInsights(stats);
   renderHeatmap(stats);
   renderBadges(stats);
+}
+
+function topEntry(bucket) {
+  const entries = Object.entries(bucket || {}).sort((a, b) => b[1] - a[1]);
+  return entries[0] || null;
+}
+
+function renderInsights(stats) {
+  const container = $('#insights-body');
+  if (!container) return;
+
+  if (stats.walks === 0) {
+    container.innerHTML = `<p class="insights-empty">完成第一次盖章漫游后，这里会生成你的城市漫游偏好画像。</p>`;
+    return;
+  }
+
+  const topWeather = topEntry(stats.byWeather);
+  const topMood = topEntry(stats.byMood);
+  const topDuration = topEntry(stats.byDuration);
+  const topBudget = topEntry(stats.byBudget);
+  const completionRate = stats.totalTasks > 0 ? Math.round((stats.tasks / stats.totalTasks) * 100) : 0;
+
+  const cards = [
+    topWeather && {
+      label: '偏爱天气',
+      value: getOptionMeta('weather', topWeather[0]).label,
+      meta: `${topWeather[1]} / ${stats.walks} 次`,
+      ratio: topWeather[1] / stats.walks,
+    },
+    topMood && {
+      label: '常见心境',
+      value: getOptionMeta('mood', topMood[0]).label,
+      meta: `${topMood[1]} / ${stats.walks} 次`,
+      ratio: topMood[1] / stats.walks,
+    },
+    topDuration && {
+      label: '常用时长',
+      value: getOptionMeta('duration', topDuration[0]).label,
+      meta: `${topDuration[1]} / ${stats.walks} 次`,
+      ratio: topDuration[1] / stats.walks,
+    },
+    topBudget && {
+      label: '偏好预算',
+      value: getOptionMeta('budget', topBudget[0]).label,
+      meta: `${topBudget[1]} / ${stats.walks} 次`,
+      ratio: topBudget[1] / stats.walks,
+    },
+    {
+      label: '平均任务完成率',
+      value: `${completionRate}%`,
+      meta: `共完成 ${formatNumber(stats.tasks)} / ${formatNumber(stats.totalTasks)} 项`,
+      ratio: completionRate / 100,
+    },
+    {
+      label: '珍藏漫游',
+      value: `${formatNumber(stats.favorites)} 次`,
+      meta: `已集齐 ${stats.weatherVariety} / 5 种天气氛围`,
+      ratio: stats.weatherVariety / 5,
+    },
+  ].filter(Boolean);
+
+  container.innerHTML = `
+    <div class="insights-grid">
+      ${cards
+        .map(
+          (c) => `
+        <div class="insight-card">
+          <div class="insight-top">
+            <span class="insight-label">${escapeHtml(c.label)}</span>
+            <span class="insight-meta mono">${escapeHtml(c.meta)}</span>
+          </div>
+          <p class="insight-value">${escapeHtml(c.value)}</p>
+          <div class="insight-bar" aria-hidden="true"><i style="width: ${Math.max(4, Math.min(100, Math.round(c.ratio * 100)))}%"></i></div>
+        </div>`
+        )
+        .join('')}
+    </div>`;
 }
 
 function setText(selector, value) {
@@ -154,7 +240,11 @@ function renderHeatmapDetail(walksByDay) {
     .map((w) => `《${w.title}》`)
     .join('、');
   const suffix = dayWalks.length > 2 ? ` 等 ${dayWalks.length} 次` : '';
-  detail.textContent = `${selectedHeatKey} · ${dayWalks.length} 次漫游：${titles}${suffix}`;
+  detail.innerHTML = `
+    <span>${escapeHtml(selectedHeatKey)} · ${dayWalks.length} 次漫游：${escapeHtml(titles)}${escapeHtml(suffix)}</span>
+    <button type="button" class="btn btn-quiet btn-sm heatmap-jump-btn" data-jump-date="${escapeHtml(selectedHeatKey)}">
+      <span>查看当天足迹</span>${icon('arrow-right')}
+    </button>`;
   detail.classList.add('has-walks');
 }
 
@@ -226,6 +316,56 @@ function handleExport() {
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 3000);
   showToast(`已导出备份：${data.archive.length} 条足迹 · ${data.customTasks.length} 条私藏`, { iconName: 'download' });
+}
+
+function handleExportMarkdown() {
+  if (state.archive.length === 0) {
+    showToast('还没有漫游足迹可以导出为日记', { iconName: 'info' });
+    return;
+  }
+  const stats = computeStats(state.archive, state.customTasks);
+  const lines = [
+    '# 步履盲盒 · 城市漫游日记',
+    '',
+    `> 导出日期：${dateKey()} · 累计漫游 ${stats.walks} 次 · 完成任务 ${stats.tasks} 项 · 约走 ${formatNumber(stats.steps)} 步`,
+    '',
+  ];
+  state.archive.forEach((walk) => {
+    const weather = getOptionMeta('weather', walk.config.weather).label;
+    const duration = getOptionMeta('duration', walk.config.duration).label;
+    const mood = getOptionMeta('mood', walk.config.mood).label;
+    const budget = getOptionMeta('budget', walk.config.budget).label;
+    const favMark = walk.favorite ? ' ★' : '';
+    const dailyMark = walk.daily ? '（每日限定）' : '';
+    lines.push(`## ${walk.code} · 《${walk.title}》${favMark}${dailyMark}`);
+    lines.push('');
+    lines.push(
+      `- **日期**：${walk.dateStr || walk.stampDateStr || ''}` +
+        (walk.elapsedSec > 0 ? ` · 用时 ${formatDurationCN(walk.elapsedSec)}` : '')
+    );
+    lines.push(`- **条件**：${duration} · ${weather} · ${mood} · ${budget}`);
+    lines.push(`- **起步方向**：先向 ${walk.compass.directionName} ${walk.compass.degree}° 走 ${walk.compass.distance} 米`);
+    lines.push('');
+    walk.tasks.forEach((t) => {
+      lines.push(`- [${t.done ? 'x' : ' '}] ${t.title}`);
+    });
+    if (walk.note && walk.note.trim()) {
+      lines.push('');
+      lines.push(`> ${walk.note.trim().replace(/\n/g, '\n> ')}`);
+    }
+    lines.push('');
+  });
+
+  const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `city-walk-diary-${dateKey()}.md`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 3000);
+  showToast(`已导出 Markdown 漫游日记（${state.archive.length} 篇）`, { iconName: 'file-text' });
 }
 
 async function handleImport(event) {

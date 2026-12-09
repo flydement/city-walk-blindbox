@@ -1,16 +1,20 @@
 /**
- * 步履盲盒 · 漫游足迹视图（搜索、筛选、行内补写笔记、导出、删除）
+ * 步履盲盒 · 漫游足迹视图（搜索、多维筛选、收藏、同条件再走、行内补写笔记、导出、删除）
  */
-import { $, icon, escapeHtml, on, emit, formatDurationCN, debounce } from '../utils.js';
+import { $, icon, escapeHtml, on, emit, formatDurationCN, debounce, walkDateKey } from '../utils.js';
 import { state, persist } from '../store.js';
 import { CONFIG_OPTIONS } from '../data.js';
 import { getOptionMeta } from '../matcher.js';
 import { computeStats, evaluateAchievements } from '../achievements.js';
 import { showToast, bindRadioGroupKeys } from '../ui.js';
 import { openTicketModal } from '../ticket-modal.js';
+import { playClick, playTrophy } from '../sound.js';
 
 let query = '';
 let weatherFilter = 'all';
+let onlyFavorites = false;
+let onlyDaily = false;
+let dateFilter = null;
 let sortOrder = 'desc';
 let editingNoteId = null;
 
@@ -50,6 +54,21 @@ export function mountArchive() {
     render();
   });
 
+  $('#archive-quick-filters')?.addEventListener('click', (event) => {
+    const clearDate = event.target.closest('[data-clear-date-filter]');
+    if (clearDate) {
+      dateFilter = null;
+      render();
+      return;
+    }
+    const btn = event.target.closest('[data-quick-filter]');
+    if (!btn) return;
+    if (btn.dataset.quickFilter === 'favorites') onlyFavorites = !onlyFavorites;
+    if (btn.dataset.quickFilter === 'daily') onlyDaily = !onlyDaily;
+    playClick();
+    render();
+  });
+
   $('#btn-archive-sort')?.addEventListener('click', () => {
     sortOrder = sortOrder === 'desc' ? 'asc' : 'desc';
     render();
@@ -64,6 +83,16 @@ export function mountArchive() {
       editingNoteId = null;
     }
     if (state.currentView === 'archive') render();
+  });
+  on('archive:filter-date', (dayKey) => {
+    query = '';
+    weatherFilter = 'all';
+    onlyFavorites = false;
+    onlyDaily = false;
+    dateFilter = dayKey || null;
+    if (search) search.value = '';
+    syncClearBtn();
+    render();
   });
   syncClearBtn();
   render();
@@ -82,6 +111,9 @@ function sortedArchive() {
 
 function matches(walk) {
   if (weatherFilter !== 'all' && walk.config.weather !== weatherFilter) return false;
+  if (onlyFavorites && !walk.favorite) return false;
+  if (onlyDaily && !walk.daily) return false;
+  if (dateFilter && walkDateKey(walk) !== dateFilter) return false;
   if (!query) return true;
   const haystack = [walk.title, walk.code, walk.note, ...walk.tasks.map((t) => t.title)]
     .filter(Boolean)
@@ -93,6 +125,7 @@ function matches(walk) {
 function render() {
   const list = $('#archive-list');
   const filters = $('#archive-filters');
+  const quickFilters = $('#archive-quick-filters');
   const summaryEl = $('#archive-result-meta');
   if (!list) return;
 
@@ -114,6 +147,29 @@ function render() {
       .join('');
   }
 
+  if (quickFilters) {
+    const favCount = all.filter((w) => w.favorite).length;
+    const dailyCount = all.filter((w) => w.daily).length;
+    const showQuick = all.length > 0;
+    quickFilters.hidden = !showQuick;
+    if (showQuick) {
+      quickFilters.innerHTML = `
+        <button type="button" class="filter-chip${onlyFavorites ? ' is-active' : ''}" aria-pressed="${onlyFavorites}" data-quick-filter="favorites">
+          ${icon('star')}仅看收藏<span class="filter-chip-count">${favCount}</span>
+        </button>
+        <button type="button" class="filter-chip${onlyDaily ? ' is-active' : ''}" aria-pressed="${onlyDaily}" data-quick-filter="daily">
+          ${icon('gift')}每日限定<span class="filter-chip-count">${dailyCount}</span>
+        </button>
+        ${
+          dateFilter
+            ? `<button type="button" class="filter-chip is-active" data-clear-date-filter aria-label="清除日期筛选 ${escapeHtml(dateFilter)}">
+                ${icon('calendar')}${escapeHtml(dateFilter)} ${icon('x')}
+              </button>`
+            : ''
+        }`;
+    }
+  }
+
   const sortBtn = $('#btn-archive-sort');
   if (sortBtn) {
     sortBtn.hidden = all.length < 2;
@@ -133,7 +189,7 @@ function render() {
   }
 
   const visible = all.filter(matches);
-  const isFiltered = Boolean(query) || weatherFilter !== 'all';
+  const isFiltered = Boolean(query) || weatherFilter !== 'all' || onlyFavorites || onlyDaily || Boolean(dateFilter);
   if (summaryEl) {
     summaryEl.hidden = !isFiltered;
     if (isFiltered) summaryEl.textContent = `找到 ${visible.length} / ${all.length} 条漫游足迹`;
@@ -157,9 +213,12 @@ function renderCard(walk) {
   const done = walk.tasks.filter((t) => t.done).length;
   const weather = getOptionMeta('weather', walk.config.weather).label;
   const duration = getOptionMeta('duration', walk.config.duration).label;
+  const mood = getOptionMeta('mood', walk.config.mood).label;
+  const budget = getOptionMeta('budget', walk.config.budget).label;
   const timeText = walk.elapsedSec > 0 ? ` · 用时 ${formatDurationCN(walk.elapsedSec)}` : '';
   const hasNote = Boolean(walk.note && walk.note.trim());
   const isEditing = editingNoteId === walk.id;
+  const fav = Boolean(walk.favorite);
 
   const noteBlock = isEditing
     ? `
@@ -184,19 +243,29 @@ function renderCard(walk) {
       : '';
 
   return `
-    <article class="archive-card${isEditing ? ' is-editing-note' : ''}">
+    <article class="archive-card${isEditing ? ' is-editing-note' : ''}${fav ? ' is-favorite' : ''}">
       <div class="archive-card-top">
         <div class="archive-card-badges">
           <span class="walk-code">${escapeHtml(walk.code)}</span>
           ${walk.daily ? '<span class="badge badge-daily">每日限定</span>' : ''}
         </div>
-        <span class="archive-seal">${icon('stamp')}漫游达成 · ${done}/${walk.tasks.length}</span>
+        <div class="archive-card-top-right">
+          <span class="archive-seal">${icon('stamp')}漫游达成 · ${done}/${walk.tasks.length}</span>
+          <button
+            type="button"
+            class="archive-fav-btn${fav ? ' is-active' : ''}"
+            data-favorite-archive="${escapeHtml(walk.id)}"
+            aria-pressed="${fav}"
+            aria-label="${fav ? '取消收藏' : '收藏'} ${escapeHtml(walk.code)}"
+            title="${fav ? '取消收藏' : '收藏这次漫游'}"
+          >${icon('star')}</button>
+        </div>
       </div>
       <h3 class="archive-title">《${escapeHtml(walk.title)}》</h3>
       <p class="archive-subline">
         ${icon('navigation')}
         <span>先向 ${escapeHtml(walk.compass.directionName)} ${walk.compass.degree}° 走 ${walk.compass.distance} 米</span>
-        <span>· ${escapeHtml(duration)} · ${escapeHtml(weather)}</span>
+        <span>· ${escapeHtml(duration)} · ${escapeHtml(weather)} · ${escapeHtml(mood)} · ${escapeHtml(budget)}</span>
       </p>
       <ul class="archive-tasks">
         ${walk.tasks
@@ -212,6 +281,9 @@ function renderCard(walk) {
       <div class="archive-foot">
         <span class="archive-foot-meta">${escapeHtml(walk.stampDateStr || '')}${timeText}</span>
         <div class="archive-actions">
+          <button type="button" class="btn btn-quiet btn-sm" data-replay-archive="${escapeHtml(walk.id)}" aria-label="以 ${escapeHtml(walk.code)} 的相同条件再走一次">
+            ${icon('refresh')}<span>再走</span>
+          </button>
           <button type="button" class="btn btn-quiet btn-sm" data-edit-note="${escapeHtml(walk.id)}" aria-label="${hasNote ? '编辑' : '补写'} ${escapeHtml(walk.code)} 的路遇笔记">
             ${icon('pen')}<span>${hasNote ? '笔记' : '补笔记'}</span>
           </button>
@@ -287,7 +359,60 @@ function handleListKeydown(event) {
   }
 }
 
+function toggleFavorite(walkId) {
+  const walk = state.archive.find((w) => w.id === walkId);
+  if (!walk) return;
+
+  const beforeUnlocked = new Set(
+    evaluateAchievements(computeStats(state.archive, state.customTasks))
+      .filter((b) => b.unlocked)
+      .map((b) => b.id)
+  );
+
+  walk.favorite = !walk.favorite;
+  if (state.activeWalk && state.activeWalk.id === walk.id) {
+    state.activeWalk.favorite = walk.favorite;
+    persist.activeWalk();
+  }
+  persist.archive();
+  render();
+
+  const newlyUnlocked = evaluateAchievements(computeStats(state.archive, state.customTasks)).filter(
+    (b) => b.unlocked && !beforeUnlocked.has(b.id)
+  );
+  if (newlyUnlocked.length > 0) {
+    playTrophy();
+    const names = newlyUnlocked.map((b) => `「${b.name}」`).join(' ');
+    showToast(`已收藏 · 解锁新徽章 ${names}`, {
+      iconName: 'trophy',
+      actionLabel: '去看看',
+      duration: 5200,
+      onAction: () => emit('nav:goto', 'profile'),
+    });
+  } else {
+    playClick();
+    showToast(walk.favorite ? `已收藏 ${walk.code}` : `已取消收藏 ${walk.code}`, { iconName: 'star', duration: 2200 });
+  }
+}
+
 function handleListClick(event) {
+  const favBtn = event.target.closest('[data-favorite-archive]');
+  if (favBtn) {
+    toggleFavorite(favBtn.dataset.favoriteArchive);
+    return;
+  }
+
+  const replayBtn = event.target.closest('[data-replay-archive]');
+  if (replayBtn) {
+    const walk = state.archive.find((w) => w.id === replayBtn.dataset.replayArchive);
+    if (walk && walk.config) {
+      playClick();
+      emit('nav:goto', 'generator');
+      emit('config:apply', walk.config);
+    }
+    return;
+  }
+
   const editNoteBtn = event.target.closest('[data-edit-note]');
   if (editNoteBtn) {
     const id = editNoteBtn.dataset.editNote;
@@ -326,6 +451,9 @@ function handleListClick(event) {
   if (resetBtn) {
     query = '';
     weatherFilter = 'all';
+    onlyFavorites = false;
+    onlyDaily = false;
+    dateFilter = null;
     const search = $('#archive-search');
     if (search) search.value = '';
     const clearBtn = $('#btn-archive-search-clear');

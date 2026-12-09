@@ -19,7 +19,7 @@ import {
   emit,
 } from '../utils.js';
 import { state, persist } from '../store.js';
-import { CONFIG_OPTIONS, TASK_CATEGORIES, TASK_LIBRARY } from '../data.js';
+import { CONFIG_OPTIONS, TASK_CATEGORIES, TASK_LIBRARY, NOTE_PROMPTS } from '../data.js';
 import {
   createWalkScript,
   createDailyWalkScript,
@@ -34,6 +34,7 @@ import { detectCurrentWeather, weatherByTime } from '../weather.js';
 import { boxArtSvg } from '../boxart.js';
 import { computeStats, evaluateAchievements } from '../achievements.js';
 import { showToast, confirmDialog, bindRadioGroupKeys } from '../ui.js';
+import { playClick, playCheck, playCompass, playUnbox, playStamp, playTrophy } from '../sound.js';
 import { openTicketModal } from '../ticket-modal.js';
 
 const OPTION_ICONS = {
@@ -95,6 +96,7 @@ function flushNoteIfDirty() {
 export function mountGenerator() {
   $$boxArt();
   renderConfigurator();
+  renderNotePrompts();
   renderDailyState();
   bindConfigurator();
   bindScript();
@@ -118,6 +120,19 @@ export function mountGenerator() {
   on('view:changed', ({ to }) => {
     if (to !== 'generator' && isLiveHeadingActive()) stopLive();
     if (to === 'generator' && state.activeWalk) renderNote();
+  });
+  on('config:apply', (cfg) => {
+    if (!cfg || typeof cfg !== 'object') return;
+    ['duration', 'weather', 'mood', 'budget'].forEach((key) => {
+      if (cfg[key] && CONFIG_OPTIONS[key]?.some((o) => o.id === cfg[key])) {
+        state.config[key] = cfg[key];
+      }
+    });
+    renderConfigurator();
+    window.setTimeout(() => {
+      $('#configurator')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    }, 60);
+    showToast('已载入上次漫游条件，点一下即可再出发', { iconName: 'refresh' });
   });
 
   const countEl = $('#hero-task-count');
@@ -219,6 +234,15 @@ function randomizeConfig({ silent = false } = {}) {
   if (!silent) showToast('已为你随机搭配漫游条件', { iconName: 'dice' });
 }
 
+function renderNotePrompts() {
+  const container = $('#note-prompts');
+  if (!container) return;
+  container.innerHTML = NOTE_PROMPTS.map(
+    (item, idx) =>
+      `<button type="button" class="note-prompt-chip" data-note-prompt="${idx}">${escapeHtml(item.label)}</button>`
+  ).join('');
+}
+
 function bindConfigurator() {
   const section = $('#configurator');
   bindRadioGroupKeys(section, '.option-btn');
@@ -229,6 +253,7 @@ function bindConfigurator() {
     if (!group || !value || state.config[group] === value) return;
     state.config[group] = value;
     haptic(8);
+    playClick();
     renderConfigurator();
   });
 
@@ -358,31 +383,34 @@ async function confirmDiscardProgress() {
   });
 }
 
-async function unbox({ daily = false } = {}) {
+async function unbox({ daily = false, lockedByCategory = null } = {}) {
   if (state.isUnboxing) return;
   state.isUnboxing = true;
 
   const key = dateKey();
-  const walk = daily ? createDailyWalkScript(key) : createWalkScript(state.config);
+  const walk = daily ? createDailyWalkScript(key) : createWalkScript(state.config, { lockedByCategory });
   if (daily) {
     state.daily.lastOpenedKey = key;
     persist.daily();
     renderDailyState();
   }
 
+  const keptCount = !daily && lockedByCategory ? lockedByCategory.size : 0;
   const reveal = () => {
     state.activeWalk = walk;
     persist.activeWalk();
     renderWalkScript({ animateCompass: true, animateStamp: false });
     const section = $('#script-section');
     section?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
-    showToast(`已拆开 ${walk.code}，出发吧！`, { iconName: 'box' });
+    const msg = keptCount > 0 ? `已拆开 ${walk.code}（保留了 ${keptCount} 条锁定任务）` : `已拆开 ${walk.code}，出发吧！`;
+    showToast(msg, { iconName: 'box' });
   };
 
   const overlay = $('#unbox-overlay');
   const stage = overlay ? overlay.querySelector('.blind-box--stage') : null;
 
   if (!overlay || !stage || prefersReducedMotion()) {
+    playUnbox();
     reveal();
     state.isUnboxing = false;
     return;
@@ -396,6 +424,7 @@ async function unbox({ daily = false } = {}) {
   await sleep(640);
   stage.classList.remove('is-shaking');
   stage.classList.add('is-open');
+  playUnbox();
   await sleep(900);
 
   reveal();
@@ -479,8 +508,9 @@ function renderTasks() {
     .map((task, idx) => {
       const cat = getCategoryMeta(task.category);
       const checkId = `task-check-${idx}`;
+      const locked = Boolean(task.locked);
       return `
-        <li class="task-item${task.done ? ' is-done' : ''}" data-task-index="${idx}">
+        <li class="task-item${task.done ? ' is-done' : ''}${locked ? ' is-locked' : ''}" data-task-index="${idx}">
           <input
             type="checkbox"
             id="${checkId}"
@@ -493,18 +523,32 @@ function renderTasks() {
             <div class="task-meta-line">
               <span class="task-category-tag">${cat.index} · ${escapeHtml(cat.name)}</span>
               ${task.isCustom ? '<span class="task-custom-badge">我的私藏</span>' : ''}
+              ${locked ? '<span class="task-locked-badge">已锁定</span>' : ''}
             </div>
             <label for="${checkId}" class="task-title">${escapeHtml(task.title)}</label>
             <p class="task-desc">${escapeHtml(task.desc)}</p>
           </div>
-          <button
-            type="button"
-            class="btn btn-quiet btn-sm task-reroll"
-            data-reroll-index="${idx}"
-            aria-label="换一条${escapeHtml(cat.name)}任务"
-          >
-            ${icon('refresh')}<span>换一条</span>
-          </button>
+          <div class="task-actions">
+            <button
+              type="button"
+              class="btn btn-quiet btn-sm task-lock${locked ? ' is-active' : ''}"
+              data-lock-index="${idx}"
+              aria-pressed="${locked}"
+              aria-label="${locked ? '解锁' : '锁定'}${escapeHtml(cat.name)}任务（换一盒时保留）"
+              title="${locked ? '取消锁定' : '锁定此任务，换一盒时保留'}"
+            >
+              ${icon(locked ? 'lock' : 'unlock')}
+            </button>
+            <button
+              type="button"
+              class="btn btn-quiet btn-sm task-reroll"
+              data-reroll-index="${idx}"
+              aria-label="换一条${escapeHtml(cat.name)}任务"
+              ${locked ? 'disabled' : ''}
+            >
+              ${icon('refresh')}<span>换一条</span>
+            </button>
+          </div>
         </li>`;
     })
     .join('');
@@ -650,17 +694,20 @@ function sealWalk({ auto = false } = {}) {
 
   if (!wasStamped) {
     haptic([24, 50, 24]);
+    playStamp();
     showToast(
       auto ? '四项任务全部完成！已盖下「漫游达成」印章并存入足迹' : '已盖下「漫游达成」印章，存入漫游足迹',
       { iconName: 'stamp', duration: 3600 }
     );
   } else {
+    playClick();
     showToast('已将最新打卡与路遇笔记同步至漫游足迹', { iconName: 'check' });
   }
 
   if (newlyUnlocked.length > 0) {
     const names = newlyUnlocked.map((b) => `「${b.name}」`).join(' ');
     window.setTimeout(() => {
+      playTrophy();
       showToast(`解锁新徽章 ${names}`, {
         iconName: 'trophy',
         actionLabel: '去看看',
@@ -684,6 +731,7 @@ function toggleTask(index, checked) {
   item?.classList.toggle('is-done', checked);
   updateProgress();
   haptic(checked ? 14 : 6);
+  playCheck(checked);
 
   if (walk.tasks.every((t) => t.done) && !walk.stamped) {
     sealWalk({ auto: true });
@@ -692,9 +740,25 @@ function toggleTask(index, checked) {
   }
 }
 
+function toggleTaskLock(index) {
+  const walk = state.activeWalk;
+  const task = walk && walk.tasks[index];
+  if (!task) return;
+  task.locked = !task.locked;
+  persist.activeWalk();
+  syncToArchive();
+  renderTasks();
+  haptic(8);
+  playClick();
+  showToast(task.locked ? '已锁定这条任务，换一盒时会为你保留' : '已解锁任务', {
+    iconName: task.locked ? 'lock' : 'unlock',
+    duration: 2400,
+  });
+}
+
 function handleReroll(index) {
   const walk = state.activeWalk;
-  if (!walk) return;
+  if (!walk || walk.tasks[index]?.locked) return;
   const replacement = rerollTask(walk, index);
   if (!replacement) return;
 
@@ -709,6 +773,7 @@ function handleReroll(index) {
     window.setTimeout(() => item.classList.remove('is-swapping'), 420);
   }
   haptic(10);
+  playClick();
   showToast('已为你换上一条新的微任务', { iconName: 'refresh' });
 }
 
@@ -723,6 +788,7 @@ function handleRespin() {
   updateCompassCopy();
   if (liveHeading !== null) updateLiveHint();
   haptic(12);
+  playCompass();
   showToast(`罗盘已转向 ${walk.compass.directionName} ${walk.compass.degree}°`, { iconName: 'compass' });
 }
 
@@ -734,8 +800,13 @@ function bindScript() {
     toggleTask(Number(check.dataset.taskIndex), check.checked);
   });
   list?.addEventListener('click', (event) => {
+    const lockBtn = event.target.closest('.task-lock');
+    if (lockBtn) {
+      toggleTaskLock(Number(lockBtn.dataset.lockIndex));
+      return;
+    }
     const btn = event.target.closest('.task-reroll');
-    if (!btn) return;
+    if (!btn || btn.disabled) return;
     handleReroll(Number(btn.dataset.rerollIndex));
   });
 
@@ -751,6 +822,7 @@ function bindScript() {
     } else {
       timer.start();
     }
+    playClick();
     updateTimerButton();
   });
   $('#btn-timer-reset')?.addEventListener('click', () => {
@@ -788,6 +860,25 @@ function bindScript() {
   });
   noteEl?.addEventListener('blur', flushNoteIfDirty);
 
+  $('#note-prompts')?.addEventListener('click', (event) => {
+    const chip = event.target.closest('[data-note-prompt]');
+    const walk = state.activeWalk;
+    if (!chip || !walk || !noteEl) return;
+    const prompt = NOTE_PROMPTS[Number(chip.dataset.notePrompt)];
+    if (!prompt) return;
+    const current = noteEl.value;
+    const sep = current && !current.endsWith('\n') && !current.endsWith(' ') ? '\n' : '';
+    const next = (current + sep + prompt.prefix).slice(0, 240);
+    noteEl.value = next;
+    walk.note = next;
+    noteDirty = true;
+    updateNoteCount(next.length);
+    debouncedSaveNote();
+    playClick();
+    noteEl.focus();
+    noteEl.setSelectionRange(next.length, next.length);
+  });
+
   $('#btn-finish-walk')?.addEventListener('click', () => {
     flushNoteIfDirty();
     sealWalk();
@@ -799,7 +890,14 @@ function bindScript() {
   $('#btn-redraw-all')?.addEventListener('click', async () => {
     if (state.isUnboxing) return;
     if (!(await confirmDiscardProgress())) return;
-    unbox();
+    const lockedByCategory = new Map();
+    const currentWalk = state.activeWalk;
+    if (currentWalk && !currentWalk.daily) {
+      currentWalk.tasks.forEach((task) => {
+        if (task.locked) lockedByCategory.set(task.category, task);
+      });
+    }
+    unbox({ lockedByCategory: lockedByCategory.size > 0 ? lockedByCategory : null });
   });
 }
 

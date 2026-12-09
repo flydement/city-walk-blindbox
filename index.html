@@ -129,6 +129,9 @@
     <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></symbol>
     <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M17.5 13.8A6.5 6.5 0 0 1 21.5 20"/></symbol>
     <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3c1 3 4 5 4 9a4 4 0 0 1-8 0c0-1.5.6-2.6 1.3-3.5.2 1.2.8 2 1.7 2.2C10.5 8 11 5.5 12 3z"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></symbol>
+    <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol>
   </svg>
 
   <div class="app-shell">
@@ -204,7 +207,7 @@
             </div>
             <p class="hero-footnote">
               <svg class="icon" aria-hidden="true"><use href="#i-sparkles"></use></svg>
-              内置 <span id="hero-task-count">72</span> 条原创漫游任务 · 自动融合你的私藏任务池
+              内置 <span id="hero-task-count">96</span> 条原创漫游任务 · 自动融合你的私藏任务池
             </p>
           </div>
 
@@ -389,6 +392,7 @@
                         <span id="note-status" class="note-status">自动暂存</span>
                       </div>
                     </div>
+                    <div id="note-prompts" class="note-prompts" aria-label="路遇笔记灵感提示"></div>
                     <textarea
                       id="walk-note"
                       class="note-input"
@@ -491,7 +495,7 @@
           <div class="custom-list-wrap">
             <div class="list-toolbar">
               <h3 class="list-title">已收录的私藏任务</h3>
-              <span id="pool-summary" class="mono meta">内置 72 条 · 私藏 0 条</span>
+              <span id="pool-summary" class="mono meta">内置 96 条 · 私藏 0 条</span>
             </div>
             <div id="custom-filters" class="filter-chips" role="tablist" aria-label="按维度筛选"></div>
             <ul id="custom-list" class="custom-list"></ul>
@@ -520,6 +524,7 @@
           </label>
           <div id="archive-filters" class="filter-chips" role="tablist" aria-label="按天气筛选"></div>
         </div>
+        <div id="archive-quick-filters" class="archive-quick-filters" aria-label="快捷筛选" hidden></div>
         <div class="archive-meta-bar">
           <p id="archive-result-meta" class="archive-result-meta mono" hidden></p>
           <button type="button" id="btn-archive-sort" class="btn btn-quiet btn-sm archive-sort-btn" hidden>
@@ -567,9 +572,16 @@
           </div>
         </div>
 
+        <section id="insights-panel" class="panel" aria-labelledby="insights-heading">
+          <header class="panel-head">
+            <div class="panel-title"><span class="panel-num">02</span><h3 id="insights-heading">漫游偏好画像</h3></div>
+          </header>
+          <div id="insights-body"></div>
+        </section>
+
         <section class="panel" aria-labelledby="heatmap-heading">
           <header class="panel-head">
-            <div class="panel-title"><span class="panel-num">02</span><h3 id="heatmap-heading">步履日历 · 最近 12 周</h3></div>
+            <div class="panel-title"><span class="panel-num">03</span><h3 id="heatmap-heading">步履日历 · 最近 12 周</h3></div>
             <span class="meta mono" id="heatmap-streak">连续 0 天</span>
           </header>
           <div class="heatmap-wrap">
@@ -582,7 +594,7 @@
             </div>
           </div>
           <div class="heatmap-foot">
-            <p id="heatmap-detail" class="heatmap-detail" aria-live="polite">点击任意日期格，查看当天的漫游记录</p>
+            <div id="heatmap-detail" class="heatmap-detail" aria-live="polite">点击任意日期格，查看当天的漫游记录</div>
             <div class="heatmap-legend" aria-hidden="true">
               <span>少</span><i class="heat heat-0"></i><i class="heat heat-1"></i><i class="heat heat-2"></i><i class="heat heat-3"></i><span>多</span>
             </div>
@@ -591,7 +603,7 @@
 
         <section class="panel" aria-labelledby="badges-heading">
           <header class="panel-head">
-            <div class="panel-title"><span class="panel-num">03</span><h3 id="badges-heading">漫游徽章</h3></div>
+            <div class="panel-title"><span class="panel-num">04</span><h3 id="badges-heading">漫游徽章</h3></div>
             <span class="meta mono" id="badge-summary">已解锁 0 / 0</span>
           </header>
           <div id="badge-grid" class="badge-grid"></div>
@@ -599,7 +611,7 @@
 
         <section class="panel" aria-labelledby="settings-heading">
           <header class="panel-head">
-            <div class="panel-title"><span class="panel-num">04</span><h3 id="settings-heading">偏好与数据</h3></div>
+            <div class="panel-title"><span class="panel-num">05</span><h3 id="settings-heading">偏好与数据</h3></div>
           </header>
 
           <div class="settings-list">
@@ -628,6 +640,17 @@
 
             <div class="setting-row">
               <div class="setting-label">
+                <strong>交互音效</strong>
+                <span>开盒、拨盘、打卡与盖章时的轻柔合成提示音</span>
+              </div>
+              <div class="segmented" role="radiogroup" aria-label="交互音效" data-setting="sound">
+                <button type="button" role="radio" data-value="on">开启</button>
+                <button type="button" role="radio" data-value="off">关闭</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
                 <strong>车票主题</strong>
                 <span>导出纪念车票时默认使用的配色</span>
               </div>
@@ -635,6 +658,7 @@
                 <button type="button" role="radio" data-value="paper">暖纸</button>
                 <button type="button" role="radio" data-value="night">夜航</button>
                 <button type="button" role="radio" data-value="rain">雨巷</button>
+                <button type="button" role="radio" data-value="sunset">落日</button>
               </div>
             </div>
 
@@ -646,6 +670,9 @@
               <div class="setting-actions">
                 <button type="button" id="btn-export-backup" class="btn btn-secondary btn-sm">
                   <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg><span>导出备份</span>
+                </button>
+                <button type="button" id="btn-export-markdown" class="btn btn-secondary btn-sm">
+                  <svg class="icon" aria-hidden="true"><use href="#i-file-text"></use></svg><span>导出日记 (.md)</span>
                 </button>
                 <button type="button" id="btn-import-backup" class="btn btn-secondary btn-sm">
                   <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg><span>覆盖导入</span>
@@ -669,7 +696,7 @@
           <p class="about-text">
             <strong>步履盲盒</strong> · 把这一小时，交给城市与偶然。零依赖、无需登录、不收集任何个人信息。
           </p>
-          <p class="about-meta mono">v2.3 · 数据存储于浏览器 localStorage</p>
+          <p class="about-meta mono">v3.0 · 数据存储于浏览器 localStorage</p>
         </section>
       </section>
     </main>
@@ -719,7 +746,7 @@
       </header>
 
       <div class="ticket-stage">
-        <canvas id="ticket-canvas" width="880" height="1280" aria-label="城市漫游纪念车票预览图"></canvas>
+        <canvas id="ticket-canvas" width="1760" height="2560" aria-label="城市漫游纪念车票预览图"></canvas>
       </div>
 
       <footer class="modal-foot">
@@ -727,6 +754,7 @@
           <button type="button" role="radio" class="theme-swatch" data-ticket-theme="paper" aria-label="暖纸"><i class="swatch swatch-paper"></i>暖纸</button>
           <button type="button" role="radio" class="theme-swatch" data-ticket-theme="night" aria-label="夜航"><i class="swatch swatch-night"></i>夜航</button>
           <button type="button" role="radio" class="theme-swatch" data-ticket-theme="rain" aria-label="雨巷"><i class="swatch swatch-rain"></i>雨巷</button>
+          <button type="button" role="radio" class="theme-swatch" data-ticket-theme="sunset" aria-label="落日"><i class="swatch swatch-sunset"></i>落日</button>
         </div>
         <div class="modal-actions">
           <button type="button" id="btn-copy-walk" class="btn btn-quiet btn-sm">

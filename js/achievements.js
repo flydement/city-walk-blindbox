@@ -40,11 +40,14 @@ export function computeStats(archive = [], customTasks = []) {
   const stats = {
     walks: 0,
     tasks: 0,
+    totalTasks: 0,
     steps: 0,
     elapsed: 0,
     notes: 0,
+    favorites: 0,
     fullWalks: 0,
     daily: 0,
+    weatherVariety: 0,
     customTasks: customTasks.length,
     byWeather: {},
     byMood: {},
@@ -59,12 +62,15 @@ export function computeStats(archive = [], customTasks = []) {
 
   archive.forEach((walk) => {
     stats.walks += 1;
+    const total = walk.tasks.length;
     const done = walk.tasks.filter((t) => t.done).length;
+    stats.totalTasks += total;
     stats.tasks += done;
-    if (walk.tasks.length > 0 && done === walk.tasks.length) stats.fullWalks += 1;
+    if (total > 0 && done === total) stats.fullWalks += 1;
     stats.steps += Number(walk.estimatedSteps) || 0;
     stats.elapsed += Number(walk.elapsedSec) || 0;
     if (walk.note && walk.note.trim()) stats.notes += 1;
+    if (walk.favorite) stats.favorites += 1;
     if (walk.daily) dailyKeys.add(walk.dailyKey || walk.id);
 
     const config = walk.config || {};
@@ -78,6 +84,7 @@ export function computeStats(archive = [], customTasks = []) {
   });
 
   stats.daily = dailyKeys.size;
+  stats.weatherVariety = Object.keys(stats.byWeather).length;
 
   const streaks = computeStreaks(stats.dayKeys);
   stats.bestStreak = streaks.best;
@@ -107,6 +114,12 @@ export const ACHIEVEMENTS = [
   { id: 'streak', name: '连续三日', desc: '连续 3 天都有漫游记录', icon: 'flame', target: 3, progress: (s) => s.bestStreak },
   { id: 'daily-collector', name: '限定收藏家', desc: '拆开 3 个每日限定盒', icon: 'gift', target: 3, progress: (s) => s.daily },
   { id: 'curator', name: '私藏家', desc: '在私藏任务池里收录 5 条任务', icon: 'heart', target: 5, progress: (s) => s.customTasks },
+  { id: 'city-veteran', name: '城市老友', desc: '累计完成 25 次漫游', icon: 'compass', target: 25, progress: (s) => s.walks },
+  { id: 'sunny-lover', name: '追风晴日', desc: '在晴朗微风天完成 3 次漫游', icon: 'sun', target: 3, progress: (s) => s.byWeather.sunny || 0 },
+  { id: 'curious-cat', name: '好奇探险家', desc: '以「充满好奇」心情完成 3 次漫游', icon: 'search', target: 3, progress: (s) => s.byMood.curious || 0 },
+  { id: 'favorite-keeper', name: '珍藏瞬间', desc: '在漫游足迹中收藏 3 次漫游', icon: 'star', target: 3, progress: (s) => s.favorites },
+  { id: 'all-weather', name: '全天候行者', desc: '集齐 5 种天气氛围的漫游记录', icon: 'cloud-sun', target: 5, progress: (s) => s.weatherVariety },
+  { id: 'week-streak', name: '一周同行', desc: '连续 7 天都有漫游记录', icon: 'flame', target: 7, progress: (s) => s.bestStreak },
 ];
 
 export function evaluateAchievements(stats) {

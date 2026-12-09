@@ -16,7 +16,8 @@ export const STORAGE_KEYS = {
 export const DEFAULT_SETTINGS = {
   theme: 'system', // system | light | dark
   motion: 'auto', // auto | reduce
-  ticketTheme: 'paper', // paper | night | rain
+  sound: 'on', // on | off
+  ticketTheme: 'paper', // paper | night | rain | sunset
 };
 
 export const DEFAULT_CONFIG = {
@@ -72,6 +73,7 @@ function normalizeWalk(walk) {
     note: typeof walk.note === 'string' ? walk.note : '',
     stamped: Boolean(walk.stamped),
     stampedAt: walk.stampedAt || null,
+    favorite: Boolean(walk.favorite),
     elapsedSec: Number(walk.elapsedSec) > 0 ? Math.floor(Number(walk.elapsedSec)) : 0,
     daily: Boolean(walk.daily),
     dailyKey: walk.dailyKey || null,
@@ -81,6 +83,7 @@ function normalizeWalk(walk) {
       ...task,
       done: Boolean(task.done),
       doneAt: task.doneAt || null,
+      locked: Boolean(task.locked),
     })),
   };
 }

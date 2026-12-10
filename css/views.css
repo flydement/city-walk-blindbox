@@ -1006,6 +1006,118 @@
   background: linear-gradient(135deg, #FBF0E4 50%, #C8522E 50%);
 }
 
+.swatch-forest {
+  background: linear-gradient(135deg, #EEF2EA 50%, #416B4B 50%);
+}
+
+.packs-section {
+  margin-bottom: 24px;
+}
+
+.packs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.pack-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper-2);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.pack-card:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.pack-card.is-installed {
+  background: var(--paper-3);
+  opacity: 0.78;
+}
+
+.pack-card-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pack-card-name {
+  font-family: var(--font-serif);
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+
+.pack-card-desc {
+  font-size: 0.76rem;
+  color: var(--ink-3);
+  line-height: 1.4;
+}
+
+.archive-photo-wrap {
+  margin: 2px 0;
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 5px 5px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: #FFFDF9;
+  box-shadow: var(--shadow-sm);
+  transform: rotate(-1deg);
+}
+
+.archive-photo {
+  display: block;
+  width: 148px;
+  height: 104px;
+  object-fit: cover;
+  border-radius: 2px;
+}
+
+.shortcuts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 22px 22px;
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+
+.shortcuts-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.shortcuts-list kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  padding: 2px 7px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--paper-3);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--ink);
+}
+
+@media (max-width: 860px) {
+  .shortcuts-trigger {
+    display: none;
+  }
+}
+
 /* ==========================================================================
    响应式
    ========================================================================== */

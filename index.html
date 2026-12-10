@@ -132,6 +132,10 @@
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
     <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></symbol>
     <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/><circle cx="12" cy="14" r="3.5"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.1 0l2.8-2.8a5 5 0 0 0-7.1-7.1L11 4.9"/><path d="M14 11a5 5 0 0 0-7.1 0L4.1 13.8a5 5 0 0 0 7.1 7.1L13 19.1"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
   </svg>
 
   <div class="app-shell">
@@ -147,6 +151,9 @@
         </a>
         <div class="masthead-meta">
           <span id="masthead-date" class="masthead-date">2026年12月4日</span>
+          <button type="button" id="btn-shortcuts-help" class="icon-btn shortcuts-trigger" aria-label="快捷键一览" title="快捷键一览（?）">
+            <svg class="icon" aria-hidden="true"><use href="#i-keyboard"></use></svg>
+          </button>
           <button type="button" id="btn-theme-toggle" class="icon-btn" aria-label="切换深色 / 浅色外观" title="切换深色 / 浅色外观">
             <svg class="icon icon-sun" aria-hidden="true"><use href="#i-sun"></use></svg>
             <svg class="icon icon-moon" aria-hidden="true"><use href="#i-moon"></use></svg>
@@ -251,6 +258,8 @@
             </div>
           </header>
 
+          <div id="config-presets" class="config-presets" aria-label="快捷场景预设"></div>
+
           <div class="config-grid">
             <fieldset class="config-group" style="--cols: 4">
               <legend class="visually-hidden">漫游时长</legend>
@@ -344,6 +353,20 @@
                   </dl>
                 </section>
 
+                <section class="ambient-card" aria-label="城市氛围音景">
+                  <div class="ambient-head">
+                    <span class="micro-label"><svg class="icon" aria-hidden="true"><use href="#i-volume"></use></svg> 城市音景 · AMBIENT</span>
+                    <button type="button" id="btn-ambient-toggle" class="btn btn-quiet btn-sm" aria-pressed="false">
+                      <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg><span>开启音景</span>
+                    </button>
+                  </div>
+                  <div id="ambient-scenes" class="ambient-scenes" role="group" aria-label="音景选择"></div>
+                  <label class="ambient-vol">
+                    <span>音量</span>
+                    <input type="range" id="ambient-volume" min="10" max="100" value="45" aria-label="氛围音景音量" />
+                  </label>
+                </section>
+
                 <section class="timer-card" aria-label="漫游计时">
                   <div class="timer-ring">
                     <svg viewBox="0 0 88 88" aria-hidden="true">
@@ -400,6 +423,19 @@
                       maxlength="240"
                       placeholder="记下刚才路过的一只三花猫、某个好听的店名，或者一阵突然吹来的桂花风……（会印在你的纪念车票上）"
                     ></textarea>
+                    <div class="photo-bar">
+                      <button type="button" id="btn-add-photo" class="btn btn-quiet btn-sm">
+                        <svg class="icon" aria-hidden="true"><use href="#i-camera"></use></svg>
+                        <span>附一张路遇照</span>
+                      </button>
+                      <input type="file" id="walk-photo-input" accept="image/*" hidden />
+                      <div id="walk-photo-preview" class="photo-preview" hidden>
+                        <img id="walk-photo-img" class="photo-preview-img" alt="路遇照片预览" />
+                        <button type="button" id="btn-remove-photo" class="photo-remove" aria-label="移除路遇照片" title="移除照片">
+                          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+                        </button>
+                      </div>
+                    </div>
                   </div>
                   <div id="stamp-slot" class="stamp-slot">
                     <span class="stamp-placeholder">盖章处</span>
@@ -423,6 +459,10 @@
                   <button type="button" id="btn-preview-ticket" class="btn btn-secondary">
                     <svg class="icon" aria-hidden="true"><use href="#i-ticket"></use></svg>
                     <span>生成纪念车票</span>
+                  </button>
+                  <button type="button" id="btn-share-walk-link" class="btn btn-quiet">
+                    <svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg>
+                    <span>复制剧本链接</span>
                   </button>
                 </div>
               </div>
@@ -493,6 +533,14 @@
           </form>
 
           <div class="custom-list-wrap">
+            <section class="packs-section" aria-labelledby="packs-heading">
+              <div class="list-toolbar">
+                <h3 id="packs-heading" class="list-title">主题灵感包</h3>
+                <span class="meta">一键批量收录精选街头任务</span>
+              </div>
+              <div id="custom-packs" class="packs-grid"></div>
+            </section>
+
             <div class="list-toolbar">
               <h3 class="list-title">已收录的私藏任务</h3>
               <span id="pool-summary" class="mono meta">内置 96 条 · 私藏 0 条</span>
@@ -659,6 +707,7 @@
                 <button type="button" role="radio" data-value="night">夜航</button>
                 <button type="button" role="radio" data-value="rain">雨巷</button>
                 <button type="button" role="radio" data-value="sunset">落日</button>
+                <button type="button" role="radio" data-value="forest">苔原</button>
               </div>
             </div>
 
@@ -696,7 +745,7 @@
           <p class="about-text">
             <strong>步履盲盒</strong> · 把这一小时，交给城市与偶然。零依赖、无需登录、不收集任何个人信息。
           </p>
-          <p class="about-meta mono">v3.0 · 数据存储于浏览器 localStorage</p>
+          <p class="about-meta mono">v4.0 · 数据存储于浏览器 localStorage</p>
         </section>
       </section>
     </main>
@@ -755,8 +804,12 @@
           <button type="button" role="radio" class="theme-swatch" data-ticket-theme="night" aria-label="夜航"><i class="swatch swatch-night"></i>夜航</button>
           <button type="button" role="radio" class="theme-swatch" data-ticket-theme="rain" aria-label="雨巷"><i class="swatch swatch-rain"></i>雨巷</button>
           <button type="button" role="radio" class="theme-swatch" data-ticket-theme="sunset" aria-label="落日"><i class="swatch swatch-sunset"></i>落日</button>
+          <button type="button" role="radio" class="theme-swatch" data-ticket-theme="forest" aria-label="苔原"><i class="swatch swatch-forest"></i>苔原</button>
         </div>
         <div class="modal-actions">
+          <button type="button" id="btn-copy-link" class="btn btn-quiet btn-sm">
+            <svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg><span>复制链接</span>
+          </button>
           <button type="button" id="btn-copy-walk" class="btn btn-quiet btn-sm">
             <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg><span>复制文字版</span>
           </button>
@@ -781,6 +834,29 @@
         <button type="button" class="btn btn-quiet" data-close-modal>取消</button>
         <button type="button" id="btn-confirm-ok" class="btn btn-danger">确认</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 快捷键一览 -->
+  <div id="shortcuts-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-dialog modal-dialog--sm" role="document">
+      <header class="modal-head">
+        <div>
+          <span class="micro-label">KEYBOARD SHORTCUTS · 键盘快捷键</span>
+          <h3 id="shortcuts-title" class="modal-title">快捷键一览</h3>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal aria-label="关闭快捷键一览">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
+      </header>
+      <ul class="shortcuts-list">
+        <li><span>切换导航视图</span><kbd>1</kbd> – <kbd>4</kbd></li>
+        <li><span>盲选今日漫游条件</span><kbd>R</kbd></li>
+        <li><span>开始 / 暂停漫游计时</span><kbd>Space</kbd></li>
+        <li><span>打开本快捷键面板</span><kbd>?</kbd></li>
+        <li><span>关闭当前弹窗</span><kbd>Esc</kbd></li>
+      </ul>
     </div>
   </div>
 

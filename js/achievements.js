@@ -44,6 +44,7 @@ export function computeStats(archive = [], customTasks = []) {
     steps: 0,
     elapsed: 0,
     notes: 0,
+    photos: 0,
     favorites: 0,
     fullWalks: 0,
     daily: 0,
@@ -70,6 +71,7 @@ export function computeStats(archive = [], customTasks = []) {
     stats.steps += Number(walk.estimatedSteps) || 0;
     stats.elapsed += Number(walk.elapsedSec) || 0;
     if (walk.note && walk.note.trim()) stats.notes += 1;
+    if (walk.photo) stats.photos += 1;
     if (walk.favorite) stats.favorites += 1;
     if (walk.daily) dailyKeys.add(walk.dailyKey || walk.id);
 
@@ -120,6 +122,10 @@ export const ACHIEVEMENTS = [
   { id: 'favorite-keeper', name: '珍藏瞬间', desc: '在漫游足迹中收藏 3 次漫游', icon: 'star', target: 3, progress: (s) => s.favorites },
   { id: 'all-weather', name: '全天候行者', desc: '集齐 5 种天气氛围的漫游记录', icon: 'cloud-sun', target: 5, progress: (s) => s.weatherVariety },
   { id: 'week-streak', name: '一周同行', desc: '连续 7 天都有漫游记录', icon: 'flame', target: 7, progress: (s) => s.bestStreak },
+  { id: 'street-photographer', name: '街头摄影师', desc: '为 3 次漫游附上路遇照片', icon: 'camera', target: 3, progress: (s) => s.photos },
+  { id: 'century-tasks', name: '百项漫游', desc: '累计完成 100 项街头微任务', icon: 'trophy', target: 100, progress: (s) => s.tasks },
+  { id: 'star-collector', name: '星标收藏家', desc: '在漫游足迹中收藏 10 次漫游', icon: 'star', target: 10, progress: (s) => s.favorites },
+  { id: 'master-curator', name: '灵感工匠', desc: '在私藏任务池里收录 10 条任务', icon: 'heart', target: 10, progress: (s) => s.customTasks },
 ];
 
 export function evaluateAchievements(stats) {

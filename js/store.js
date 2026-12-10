@@ -17,7 +17,7 @@ export const DEFAULT_SETTINGS = {
   theme: 'system', // system | light | dark
   motion: 'auto', // auto | reduce
   sound: 'on', // on | off
-  ticketTheme: 'paper', // paper | night | rain | sunset
+  ticketTheme: 'paper', // paper | night | rain | sunset | forest
 };
 
 export const DEFAULT_CONFIG = {
@@ -71,6 +71,7 @@ function normalizeWalk(walk) {
     ...walk,
     config: { ...DEFAULT_CONFIG, ...(walk.config && typeof walk.config === 'object' ? walk.config : {}) },
     note: typeof walk.note === 'string' ? walk.note : '',
+    photo: typeof walk.photo === 'string' && walk.photo.startsWith('data:image/') ? walk.photo : null,
     stamped: Boolean(walk.stamped),
     stampedAt: walk.stampedAt || null,
     favorite: Boolean(walk.favorite),

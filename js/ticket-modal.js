@@ -4,6 +4,7 @@
 import { $, $$, on } from './utils.js';
 import { state, persist } from './store.js';
 import { renderTicket, canvasToBlob, buildWalkText } from './ticket.js';
+import { buildShareUrl } from './share.js';
 import { openModal, bindModal, bindRadioGroupKeys, showToast } from './ui.js';
 
 let currentTheme = 'paper';
@@ -52,6 +53,11 @@ export function mountTicketModal() {
   $('#btn-copy-walk')?.addEventListener('click', async () => {
     const ok = await copyText(buildWalkText(state.ticketTargetWalk));
     showToast(ok ? '已复制文字版，可以直接粘贴分享' : '复制失败，请手动长按选择文字', { iconName: 'copy' });
+  });
+  $('#btn-copy-link')?.addEventListener('click', async () => {
+    if (!state.ticketTargetWalk) return;
+    const ok = await copyText(buildShareUrl(state.ticketTargetWalk));
+    showToast(ok ? '已复制剧本链接，朋友打开就能拆同款盲盒' : '复制链接失败，请手动复制地址栏', { iconName: 'link' });
   });
 }
 

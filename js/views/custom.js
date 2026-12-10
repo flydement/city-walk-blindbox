@@ -3,10 +3,11 @@
  */
 import { $, icon, escapeHtml, on, emit } from '../utils.js';
 import { state, persist } from '../store.js';
-import { TASK_CATEGORIES, TASK_LIBRARY } from '../data.js';
+import { TASK_CATEGORIES, TASK_LIBRARY, CUSTOM_PACKS } from '../data.js';
 import { getCategoryMeta } from '../matcher.js';
 import { computeStats, evaluateAchievements } from '../achievements.js';
 import { showToast, bindRadioGroupKeys } from '../ui.js';
+import { playClick, playTrophy } from '../sound.js';
 
 const BUDGET_LABELS = { '0': '0 元白嫖', '20': '20 元小确幸', '50': '50 元微奢' };
 let activeFilter = 'all';
@@ -15,6 +16,7 @@ let editingId = null;
 export function mountCustom() {
   $('#custom-form')?.addEventListener('submit', handleSubmit);
   $('#custom-list')?.addEventListener('click', handleListClick);
+  $('#custom-packs')?.addEventListener('click', handlePackClick);
   const filters = $('#custom-filters');
   bindRadioGroupKeys(filters, '[role="tab"]');
   filters?.addEventListener('click', handleFilterClick);
@@ -88,7 +90,28 @@ function exitEditMode({ silent = false } = {}) {
   if (!silent) render();
 }
 
+function renderPacks() {
+  const root = $('#custom-packs');
+  if (!root) return;
+  const existingTitles = new Set(state.customTasks.map((t) => t.title.trim().toLowerCase()));
+  root.innerHTML = CUSTOM_PACKS.map((pack) => {
+    const remaining = pack.tasks.filter((t) => !existingTitles.has(t.title.trim().toLowerCase())).length;
+    const allAdded = remaining === 0;
+    return `
+      <div class="pack-card${allAdded ? ' is-installed' : ''}">
+        <div class="pack-card-info">
+          <strong class="pack-card-name">${escapeHtml(pack.name)}</strong>
+          <span class="pack-card-desc">${escapeHtml(pack.desc)}</span>
+        </div>
+        <button type="button" class="btn btn-quiet btn-sm" data-install-pack="${escapeHtml(pack.id)}" ${allAdded ? 'disabled' : ''}>
+          ${icon(allAdded ? 'check' : 'plus')}<span>${allAdded ? '已收录' : `收录 ${remaining} 条`}</span>
+        </button>
+      </div>`;
+  }).join('');
+}
+
 function render() {
+  renderPacks();
   const list = $('#custom-list');
   const summary = $('#pool-summary');
   const filters = $('#custom-filters');
@@ -150,6 +173,59 @@ function render() {
         </li>`;
     })
     .join('');
+}
+
+function handlePackClick(event) {
+  const btn = event.target.closest('[data-install-pack]');
+  if (!btn || btn.disabled) return;
+  const pack = CUSTOM_PACKS.find((p) => p.id === btn.dataset.installPack);
+  if (!pack) return;
+
+  const beforeUnlocked = new Set(
+    evaluateAchievements(computeStats(state.archive, state.customTasks))
+      .filter((b) => b.unlocked)
+      .map((b) => b.id)
+  );
+
+  const existingTitles = new Set(state.customTasks.map((t) => t.title.trim().toLowerCase()));
+  let added = 0;
+  pack.tasks.forEach((tpl, idx) => {
+    if (existingTitles.has(tpl.title.trim().toLowerCase())) return;
+    state.customTasks.unshift({
+      id: `custom-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+      title: tpl.title,
+      desc: tpl.desc,
+      category: tpl.category,
+      budget: tpl.budget,
+      createdAt: new Date().toISOString(),
+    });
+    added += 1;
+  });
+
+  if (added === 0) {
+    showToast(`「${pack.name}」里的任务已经全部收录啦`, { iconName: 'info' });
+    return;
+  }
+
+  persist.customTasks();
+  render();
+
+  const newlyUnlocked = evaluateAchievements(computeStats(state.archive, state.customTasks)).filter(
+    (b) => b.unlocked && !beforeUnlocked.has(b.id)
+  );
+  if (newlyUnlocked.length > 0) {
+    playTrophy();
+    const names = newlyUnlocked.map((b) => `「${b.name}」`).join(' ');
+    showToast(`已收录「${pack.name}」${added} 条 · 解锁新徽章 ${names}`, {
+      iconName: 'trophy',
+      actionLabel: '去看看',
+      duration: 5200,
+      onAction: () => emit('nav:goto', 'profile'),
+    });
+  } else {
+    playClick();
+    showToast(`已收录「${pack.name}」的 ${added} 条灵感任务`, { iconName: 'heart' });
+  }
 }
 
 function handleFilterClick(event) {

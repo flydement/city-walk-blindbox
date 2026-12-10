@@ -1,9 +1,10 @@
 /**
- * 步履盲盒 · 复古纪念车票（Canvas 880×1280）
- * 支持三套配色：暖纸 / 夜航 / 雨巷。
+ * 步履盲盒 · 复古纪念车票（逻辑 880×1280，2× Retina 导出）
+ * 支持五套配色：暖纸 / 夜航 / 雨巷 / 落日 / 苔原，并支持冲印路遇拍立得照片。
  */
 import { getOptionMeta, getCategoryMeta } from './matcher.js';
 import { formatNumber, formatDurationCN } from './utils.js';
+import { loadPhotoImage } from './photo.js';
 
 export const TICKET_THEMES = {
   paper: {
@@ -77,6 +78,24 @@ export const TICKET_THEMES = {
     gold: '#B8761E',
     speck: 'rgba(130, 72, 36, 0.04)',
     check: '#FFF9F2',
+  },
+  forest: {
+    name: '苔原',
+    paper: '#EEF2EA',
+    paperAlt: '#E2E9DC',
+    ink: '#1E2921',
+    inkSoft: '#4B5E50',
+    inkFaint: '#798C7E',
+    line: '#CBD6C5',
+    lineStrong: '#A9BAA1',
+    accent: '#416B4B',
+    sage: '#365A40',
+    stamp: '#B4432C',
+    badgeBg: '#1E2921',
+    badgeFg: '#EEF2EA',
+    gold: '#8C7022',
+    speck: 'rgba(42, 72, 50, 0.038)',
+    check: '#F4F8F1',
   },
 };
 
@@ -299,9 +318,44 @@ function drawBarcode(ctx, x, y, width, height, seedStr, color) {
 // ============================================================================
 // 主渲染
 // ============================================================================
+function drawPolaroid(ctx, img, cx, cy, w, h, theme) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate((3.5 * Math.PI) / 180);
+  const pad = 7;
+  const bottomPad = 18;
+  const frameW = w + pad * 2;
+  const frameH = h + pad + bottomPad;
+  ctx.shadowColor = 'rgba(20, 18, 15, 0.18)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 4;
+  ctx.fillStyle = '#FFFDF9';
+  ctx.fillRect(-frameW / 2, -frameH / 2, frameW, frameH);
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = theme.lineStrong;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(-frameW / 2, -frameH / 2, frameW, frameH);
+
+  const ix = -frameW / 2 + pad;
+  const iy = -frameH / 2 + pad;
+  const imgRatio = img.naturalWidth / Math.max(1, img.naturalHeight);
+  const boxRatio = w / h;
+  let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
+  if (imgRatio > boxRatio) {
+    sw = img.naturalHeight * boxRatio;
+    sx = (img.naturalWidth - sw) / 2;
+  } else {
+    sh = img.naturalWidth / boxRatio;
+    sy = (img.naturalHeight - sh) / 2;
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, ix, iy, w, h);
+  ctx.restore();
+}
+
 export async function renderTicket(canvas, walk, themeId = 'paper') {
   if (!canvas || !walk) return;
   const theme = TICKET_THEMES[themeId] || TICKET_THEMES.paper;
+  const photoImg = walk.photo ? await loadPhotoImage(walk.photo) : null;
 
   if (document.fonts && document.fonts.ready) {
     try {
@@ -541,17 +595,23 @@ export async function renderTicket(canvas, walk, themeId = 'paper') {
   const noteText = walk.note && walk.note.trim() ? walk.note.trim() : '有些微小的城市风景，留在了今天的步履与微风里。';
   ctx.fillStyle = theme.ink;
   ctx.font = `400 18px ${SERIF}`;
-  const noteLines = wrapText(ctx, `“${noteText}”`, contentW - 156, compactNote ? 3 : 4);
+  const noteRightReserve = photoImg ? 290 : 156;
+  const noteLines = wrapText(ctx, `“${noteText}”`, contentW - noteRightReserve, compactNote ? 3 : 4);
   let noteLineY = noteTopY + 58;
   noteLines.forEach((line) => {
     ctx.fillText(line, contentX, noteLineY);
     noteLineY += compactNote ? 28 : 30;
   });
 
+  const stampCenterY = Math.min(noteTopY + 102, perfY - 88);
+  if (photoImg) {
+    drawPolaroid(ctx, photoImg, contentX + contentW - 208, stampCenterY - 2, 112, 92, theme);
+  }
+
   drawStamp(
     ctx,
     contentX + contentW - 72,
-    Math.min(noteTopY + 102, perfY - 88),
+    stampCenterY,
     walk.stampDateStr,
     Boolean(walk.stamped || doneCount === walk.tasks.length),
     theme

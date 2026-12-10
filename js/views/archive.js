@@ -277,6 +277,11 @@ function renderCard(walk) {
           )
           .join('')}
       </ul>
+      ${
+        walk.photo
+          ? `<figure class="archive-photo-wrap"><img class="archive-photo" src="${walk.photo}" alt="${escapeHtml(walk.code)} 的路遇照片" loading="lazy" /></figure>`
+          : ''
+      }
       ${noteBlock}
       <div class="archive-foot">
         <span class="archive-foot-meta">${escapeHtml(walk.stampDateStr || '')}${timeText}</span>

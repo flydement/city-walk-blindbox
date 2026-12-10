@@ -213,6 +213,77 @@ export const NOTE_PROMPTS = [
   { label: '街头对白', prefix: '擦肩听到一句有趣的话：' },
 ];
 
+export const CONFIG_PRESETS = [
+  { id: 'lunch', label: '午休透气', icon: 'sun', config: { duration: '15m', weather: 'sunny', mood: 'blank', budget: '0' } },
+  { id: 'rainy-book', label: '雨天书店', icon: 'rain', config: { duration: '60m', weather: 'rainy', mood: 'introvert', budget: '50' } },
+  { id: 'after-work', label: '下班解压', icon: 'moon', config: { duration: '30m', weather: 'night', mood: 'unwind', budget: '20' } },
+  { id: 'golden-hour', label: '黄昏追光', icon: 'sunset', config: { duration: '30m', weather: 'sunset', mood: 'inspire', budget: '20' } },
+  { id: 'weekend-drift', label: '周末漂流', icon: 'compass', config: { duration: 'halfday', weather: 'cloudy', mood: 'curious', budget: '50' } },
+];
+
+export const CUSTOM_PACKS = [
+  {
+    id: 'coffee',
+    name: '咖啡馆巡礼',
+    desc: '独立咖啡、靠窗发呆与手冲香气',
+    tasks: [
+      { title: '找一家门脸不到两米的社区小咖啡窗口', desc: '点一杯热拿铁或美式，在门口站着喝完前三口。', category: 'interact', budget: '20' },
+      { title: '观察咖啡师拉花或手冲闷蒸的三十秒', desc: '看热水冲开咖啡粉鼓起的小山包，闻一闻第一缕香气。', category: 'sensory', budget: '50' },
+      { title: '把今天咖啡杯套上的图案或字迹拍下来', desc: '如果杯套是空白的，顺手在上面写下今天的日期。', category: 'ritual', budget: '20' },
+    ],
+  },
+  {
+    id: 'film',
+    name: '街头摄影眼',
+    desc: '光影构图、色彩收集与胶片感瞬间',
+    tasks: [
+      { title: '寻找一处天然的“画中画”门框或拱廊构图', desc: '透过拱门、窗格或树枝缝隙，框住远处的行人或建筑。', category: 'observe', budget: '0' },
+      { title: '拍一张只包含“地面倒影或影子”的抽象照', desc: '不拍物体本身，只拍被夕阳或路灯拉长的轮廓。', category: 'ritual', budget: '0' },
+      { title: '留意今天街上最和谐的一组撞色搭配', desc: '可能是蓝白路牌配红砖墙，或黄绿招牌配灰蓝天空。', category: 'observe', budget: '0' },
+    ],
+  },
+  {
+    id: 'cats',
+    name: '街区找猫指南',
+    desc: '慢行居民区，和毛绒原住民温柔相遇',
+    tasks: [
+      { title: '慢步穿过两条有围墙和花坛的老小区支路', desc: '留意车底、石墩、配电箱顶和阳台栏杆上的毛绒身影。', category: 'observe', budget: '0' },
+      { title: '如果遇见不怯生的小猫，蹲下和它眨一次慢眼', desc: '保持一米以上的礼貌距离，不打扰它晒太阳的节奏。', category: 'interact', budget: '0' },
+      { title: '给今天偶遇的小动物起一个专属街区花名', desc: '记进路遇笔记里，下次路过看看它还在不在老位置。', category: 'ritual', budget: '0' },
+    ],
+  },
+  {
+    id: 'bookstore',
+    name: '书店与纸品控',
+    desc: '旧书摊、文具铺与纸张气息',
+    tasks: [
+      { title: '在书店或报刊亭挑一张顺眼的明信片', desc: '哪怕不寄出，也写下今天的一句路遇夹进书里当书签。', category: 'interact', budget: '20' },
+      { title: '闻一闻新书与旧书截然不同的纸张气味', desc: '在书架间放慢呼吸，挑三本封面排版最打动你的书。', category: 'sensory', budget: '0' },
+      { title: '记下今天在书页里偶然读到的一句好句子', desc: '抄进今日路遇笔记，当作这趟漫游的题记。', category: 'ritual', budget: '0' },
+    ],
+  },
+  {
+    id: 'market',
+    name: '菜场烟火气',
+    desc: '时令蔬果、热气早点与人间日常',
+    tasks: [
+      { title: '辨认菜场摊位上今天最亮眼的三种时令颜色', desc: '番茄红、青柠绿、紫茄子或橙黄柿子，感受季节的实体化。', category: 'observe', budget: '0' },
+      { title: '花十元以内买一份热气腾腾的现做街头小食', desc: '烧饼、油条、糖糕或烤红薯，边走边感受掌心温度。', category: 'interact', budget: '20' },
+      { title: '听一段菜场门口讨价还价与寒暄的生活交响', desc: '把耳机摘下来两分钟，听这座城市最踏实的底色。', category: 'sensory', budget: '0' },
+    ],
+  },
+  {
+    id: 'midnight',
+    name: '深夜便利店出逃',
+    desc: '橘色路灯、热饮柜与安静夜风',
+    tasks: [
+      { title: '找一处便利店暖光与冷色夜空交界的街角', desc: '停下来看五秒玻璃窗里整齐排列的货架与路过的车尾灯。', category: 'observe', budget: '0' },
+      { title: '在热饮柜挑一瓶握在手里暖呼呼的罐装饮品', desc: '玉米汁、热红茶或热咖啡，先当十分钟暖手宝再喝。', category: 'interact', budget: '20' },
+      { title: '听夜风吹过空荡街道时远处隐约的城市低鸣', desc: '放慢步伐走完最后两百米，把白天的思绪轻轻归零。', category: 'sensory', budget: '0' },
+    ],
+  },
+];
+
 /**
  * 96 条高质量原创中文城市漫游微任务库
  * 四个维度各 24 条，覆盖不同天气、心情、时长与预算

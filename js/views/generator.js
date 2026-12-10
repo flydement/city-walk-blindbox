@@ -19,7 +19,7 @@ import {
   emit,
 } from '../utils.js';
 import { state, persist } from '../store.js';
-import { CONFIG_OPTIONS, TASK_CATEGORIES, TASK_LIBRARY, NOTE_PROMPTS } from '../data.js';
+import { CONFIG_OPTIONS, TASK_CATEGORIES, TASK_LIBRARY, NOTE_PROMPTS, CONFIG_PRESETS } from '../data.js';
 import {
   createWalkScript,
   createDailyWalkScript,
@@ -35,6 +35,18 @@ import { boxArtSvg } from '../boxart.js';
 import { computeStats, evaluateAchievements } from '../achievements.js';
 import { showToast, confirmDialog, bindRadioGroupKeys } from '../ui.js';
 import { playClick, playCheck, playCompass, playUnbox, playStamp, playTrophy } from '../sound.js';
+import { compressPhotoFile } from '../photo.js';
+import { buildShareUrl } from '../share.js';
+import {
+  AMBIENT_SCENES,
+  isAmbientPlaying,
+  getAmbientScene,
+  getAmbientVolume,
+  setAmbientVolume,
+  startAmbient,
+  stopAmbient,
+  setAmbientScene,
+} from '../ambient.js';
 import { openTicketModal } from '../ticket-modal.js';
 
 const OPTION_ICONS = {
@@ -95,8 +107,10 @@ function flushNoteIfDirty() {
 // ============================================================================
 export function mountGenerator() {
   $$boxArt();
+  renderPresets();
   renderConfigurator();
   renderNotePrompts();
+  renderAmbientControls();
   renderDailyState();
   bindConfigurator();
   bindScript();
@@ -116,6 +130,7 @@ export function mountGenerator() {
   window.addEventListener('pagehide', () => {
     flushTimerIfRunning();
     flushNoteIfDirty();
+    stopAmbient();
   });
   on('view:changed', ({ to }) => {
     if (to !== 'generator' && isLiveHeadingActive()) stopLive();
@@ -133,6 +148,24 @@ export function mountGenerator() {
       $('#configurator')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
     }, 60);
     showToast('已载入上次漫游条件，点一下即可再出发', { iconName: 'refresh' });
+  });
+  on('walk:load-shared', (sharedWalk) => {
+    if (!sharedWalk) return;
+    state.activeWalk = sharedWalk;
+    if (sharedWalk.config) state.config = { ...state.config, ...sharedWalk.config };
+    persist.activeWalk();
+    renderConfigurator();
+    renderWalkScript({ animateCompass: true, animateStamp: false });
+    playUnbox();
+    $('#script-section')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    showToast(`已拆开好友分享的 ${sharedWalk.code}，出发吧！`, { iconName: 'box' });
+  });
+  on('shortcut:random', () => {
+    randomizeConfig();
+    playClick();
+  });
+  on('shortcut:timer', () => {
+    $('#btn-timer-toggle')?.click();
   });
 
   const countEl = $('#hero-task-count');
@@ -234,6 +267,15 @@ function randomizeConfig({ silent = false } = {}) {
   if (!silent) showToast('已为你随机搭配漫游条件', { iconName: 'dice' });
 }
 
+function renderPresets() {
+  const container = $('#config-presets');
+  if (!container) return;
+  container.innerHTML = CONFIG_PRESETS.map(
+    (preset) =>
+      `<button type="button" class="preset-chip" data-preset="${escapeHtml(preset.id)}">${icon(preset.icon)}<span>${escapeHtml(preset.label)}</span></button>`
+  ).join('');
+}
+
 function renderNotePrompts() {
   const container = $('#note-prompts');
   if (!container) return;
@@ -243,10 +285,42 @@ function renderNotePrompts() {
   ).join('');
 }
 
+function renderAmbientControls() {
+  const list = $('#ambient-scenes');
+  const toggleBtn = $('#btn-ambient-toggle');
+  const volInput = $('#ambient-volume');
+  const active = getAmbientScene();
+  const playing = isAmbientPlaying();
+
+  if (list) {
+    list.innerHTML = AMBIENT_SCENES.map(
+      (scene) =>
+        `<button type="button" class="ambient-chip${scene.id === active ? ' is-active' : ''}" data-ambient-scene="${scene.id}" aria-pressed="${scene.id === active}">${escapeHtml(scene.label)}</button>`
+    ).join('');
+  }
+  if (toggleBtn) {
+    toggleBtn.setAttribute('aria-pressed', String(playing));
+    toggleBtn.innerHTML = playing ? `${icon('pause')}<span>停止音景</span>` : `${icon('play')}<span>开启音景</span>`;
+  }
+  if (volInput) volInput.value = String(Math.round(getAmbientVolume() * 100));
+}
+
 function bindConfigurator() {
   const section = $('#configurator');
   bindRadioGroupKeys(section, '.option-btn');
   section?.addEventListener('click', (event) => {
+    const presetBtn = event.target.closest('[data-preset]');
+    if (presetBtn) {
+      const preset = CONFIG_PRESETS.find((p) => p.id === presetBtn.dataset.preset);
+      if (preset) {
+        state.config = { ...state.config, ...preset.config };
+        haptic(8);
+        playClick();
+        renderConfigurator();
+        showToast(`已切换至「${preset.label}」场景`, { iconName: preset.icon, duration: 2200 });
+      }
+      return;
+    }
     const btn = event.target.closest('.option-btn');
     if (!btn) return;
     const { group, value } = btn.dataset;
@@ -578,6 +652,23 @@ function renderNote() {
   const text = walk.note || '';
   if (input.value !== text) input.value = text;
   updateNoteCount(text.length);
+  renderPhotoPreview();
+}
+
+function renderPhotoPreview() {
+  const walk = state.activeWalk;
+  const wrap = $('#walk-photo-preview');
+  const img = $('#walk-photo-img');
+  const addBtn = $('#btn-add-photo');
+  if (!wrap || !img || !walk) return;
+  const hasPhoto = Boolean(walk.photo);
+  wrap.hidden = !hasPhoto;
+  if (hasPhoto) img.src = walk.photo;
+  else img.removeAttribute('src');
+  if (addBtn) {
+    const span = addBtn.querySelector('span');
+    if (span) span.textContent = hasPhoto ? '更换照片' : '附一张路遇照';
+  }
 }
 
 function renderStamp({ animate = false } = {}) {
@@ -879,6 +970,74 @@ function bindScript() {
     noteEl.setSelectionRange(next.length, next.length);
   });
 
+  $('#btn-add-photo')?.addEventListener('click', () => {
+    $('#walk-photo-input')?.click();
+  });
+  $('#walk-photo-input')?.addEventListener('change', async (event) => {
+    const input = event.target;
+    const file = input.files && input.files[0];
+    input.value = '';
+    const walk = state.activeWalk;
+    if (!file || !walk) return;
+    try {
+      const beforeUnlocked = new Set(
+        evaluateAchievements(computeStats(state.archive, state.customTasks))
+          .filter((b) => b.unlocked)
+          .map((b) => b.id)
+      );
+      const dataUrl = await compressPhotoFile(file);
+      walk.photo = dataUrl;
+      persist.activeWalk();
+      syncToArchive();
+      renderPhotoPreview();
+      const newlyUnlocked = evaluateAchievements(computeStats(state.archive, state.customTasks)).filter(
+        (b) => b.unlocked && !beforeUnlocked.has(b.id)
+      );
+      if (newlyUnlocked.length > 0) {
+        playTrophy();
+        const names = newlyUnlocked.map((b) => `「${b.name}」`).join(' ');
+        showToast(`已附上路遇照片 · 解锁新徽章 ${names}`, {
+          iconName: 'trophy',
+          actionLabel: '去看看',
+          duration: 5200,
+          onAction: () => emit('nav:goto', 'profile'),
+        });
+      } else {
+        playClick();
+        showToast('已附上路遇照片，纪念车票也会一起冲印它', { iconName: 'camera' });
+      }
+    } catch {
+      showToast('无法读取这张图片，换一张试试吧', { iconName: 'info' });
+    }
+  });
+  $('#btn-remove-photo')?.addEventListener('click', () => {
+    const walk = state.activeWalk;
+    if (!walk || !walk.photo) return;
+    walk.photo = null;
+    persist.activeWalk();
+    syncToArchive();
+    renderPhotoPreview();
+    playClick();
+    showToast('已移除路遇照片', { iconName: 'trash', duration: 2200 });
+  });
+
+  $('#ambient-scenes')?.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-ambient-scene]');
+    if (!btn) return;
+    setAmbientScene(btn.dataset.ambientScene);
+    if (!isAmbientPlaying()) startAmbient(btn.dataset.ambientScene);
+    playClick();
+    renderAmbientControls();
+  });
+  $('#btn-ambient-toggle')?.addEventListener('click', () => {
+    if (isAmbientPlaying()) stopAmbient();
+    else startAmbient(getAmbientScene());
+    renderAmbientControls();
+  });
+  $('#ambient-volume')?.addEventListener('input', (event) => {
+    setAmbientVolume(Number(event.target.value) / 100);
+  });
+
   $('#btn-finish-walk')?.addEventListener('click', () => {
     flushNoteIfDirty();
     sealWalk();
@@ -886,6 +1045,21 @@ function bindScript() {
   $('#btn-preview-ticket')?.addEventListener('click', () => {
     flushNoteIfDirty();
     openTicketModal(state.activeWalk);
+  });
+  $('#btn-share-walk-link')?.addEventListener('click', async () => {
+    if (!state.activeWalk) return;
+    const url = buildShareUrl(state.activeWalk);
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(url);
+        playClick();
+        showToast('已复制剧本链接，朋友打开就能拆同款盲盒', { iconName: 'link' });
+        return;
+      }
+    } catch {
+      // 退回到 fallback
+    }
+    showToast('当前环境限制自动复制，可在车票弹窗内复制', { iconName: 'info' });
   });
   $('#btn-redraw-all')?.addEventListener('click', async () => {
     if (state.isUnboxing) return;

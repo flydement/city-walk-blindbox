@@ -4,7 +4,8 @@
  */
 import { $, $$, formatChineseDate, formatShortDate, on, emit, prefersReducedMotion } from './utils.js';
 import { state, loadState, persist } from './store.js';
-import { applySettings, resolveDark } from './ui.js';
+import { applySettings, resolveDark, openModal, bindModal, confirmDialog } from './ui.js';
+import { parseSharedWalkFromUrl, clearSharedWalkQuery } from './share.js';
 import { mountGenerator, refreshGenerator } from './views/generator.js';
 import { mountCustom, renderCustom } from './views/custom.js';
 import { mountArchive, renderArchive } from './views/archive.js';
@@ -159,6 +160,53 @@ function setupPwa() {
 // ============================================================================
 // 启动
 // ============================================================================
+function bindShortcuts() {
+  const modal = $('#shortcuts-modal');
+  bindModal(modal);
+  $('#btn-shortcuts-help')?.addEventListener('click', () => openModal(modal));
+
+  document.addEventListener('keydown', (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (document.body.classList.contains('modal-open')) return;
+    const tag = (document.activeElement && document.activeElement.tagName) || '';
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
+
+    if (event.key >= '1' && event.key <= '4') {
+      switchView(VIEWS[Number(event.key) - 1]);
+      return;
+    }
+    if (event.key === '?' || (event.key === '/' && event.shiftKey)) {
+      event.preventDefault();
+      openModal(modal);
+      return;
+    }
+    if (state.currentView === 'generator') {
+      if (event.key === 'r' || event.key === 'R') {
+        emit('shortcut:random');
+      } else if (event.key === ' ' && state.activeWalk) {
+        event.preventDefault();
+        emit('shortcut:timer');
+      }
+    }
+  });
+}
+
+async function checkSharedWalk() {
+  const shared = parseSharedWalkFromUrl();
+  if (!shared) return;
+  clearSharedWalkQuery();
+  const ok = await confirmDialog({
+    title: '收到一份漫游盲盒邀请',
+    message: `好友分享了一盒《${shared.title}》（含 ${shared.tasks.length} 条街头微任务）。要立刻载入并一起出发吗？`,
+    confirmText: '拆开同款盲盒',
+    danger: false,
+  });
+  if (ok) {
+    switchView('generator', { scroll: false });
+    emit('walk:load-shared', shared);
+  }
+}
+
 function init() {
   loadState();
   applySettings(state.settings);
@@ -172,9 +220,11 @@ function init() {
 
   bindNavigation();
   bindTheme();
+  bindShortcuts();
   updateCounters();
   switchView(viewFromHash(), { updateHash: false, scroll: false });
   setupPwa();
+  checkSharedWalk();
 }
 
 if (document.readyState === 'loading') {

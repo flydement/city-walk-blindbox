@@ -136,6 +136,7 @@
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.1 0l2.8-2.8a5 5 0 0 0-7.1-7.1L11 4.9"/><path d="M14 11a5 5 0 0 0-7.1 0L4.1 13.8a5 5 0 0 0 7.1 7.1L13 19.1"/></symbol>
     <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
     <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+    <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
   </svg>
 
   <div class="app-shell">
@@ -308,10 +309,16 @@
                 <span id="walk-code" class="walk-code">WALK-2026-001</span>
                 <span id="walk-date" class="walk-date">2026年12月4日</span>
                 <span id="walk-daily-badge" class="badge badge-daily" hidden>每日限定</span>
-                <button type="button" id="btn-redraw-all" class="btn btn-quiet btn-sm sheet-redraw">
-                  <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>
-                  <span>换一盒新剧本</span>
-                </button>
+                <div class="sheet-head-actions">
+                  <button type="button" id="btn-focus-mode" class="btn btn-secondary btn-sm" title="沉浸漫游专注模式（F）">
+                    <svg class="icon" aria-hidden="true"><use href="#i-maximize"></use></svg>
+                    <span>沉浸漫游</span>
+                  </button>
+                  <button type="button" id="btn-redraw-all" class="btn btn-quiet btn-sm sheet-redraw">
+                    <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>
+                    <span>换一盒新剧本</span>
+                  </button>
+                </div>
               </div>
               <h2 id="walk-title" class="walk-title">《在树影晃动的街角慢走》</h2>
               <div id="walk-tags" class="tag-row" aria-label="本次漫游条件"></div>
@@ -387,6 +394,22 @@
                     </div>
                   </div>
                 </section>
+
+                <section class="route-card" aria-label="步履轨迹记录">
+                  <div class="route-head">
+                    <span class="micro-label"><svg class="icon" aria-hidden="true"><use href="#i-route"></use></svg> 步履轨迹 · GPS TRACE</span>
+                    <button type="button" id="btn-route-clear" class="btn btn-quiet btn-sm" hidden aria-label="清除轨迹">清除</button>
+                  </div>
+                  <div id="route-preview" class="route-preview">
+                    <span class="route-empty">开启后仅在本地绘制极简路线，不保存经纬度</span>
+                  </div>
+                  <div class="route-foot">
+                    <span id="route-meta" class="route-meta mono">未开启轨迹记录</span>
+                    <button type="button" id="btn-route-toggle" class="btn btn-secondary btn-sm" aria-pressed="false">
+                      <svg class="icon" aria-hidden="true"><use href="#i-route"></use></svg><span>记录轨迹</span>
+                    </button>
+                  </div>
+                </section>
               </aside>
 
               <div class="sheet-main">
@@ -424,13 +447,17 @@
                       placeholder="记下刚才路过的一只三花猫、某个好听的店名，或者一阵突然吹来的桂花风……（会印在你的纪念车票上）"
                     ></textarea>
                     <div class="photo-bar">
+                      <label class="place-field" aria-label="本次漫游街区地标">
+                        <svg class="icon" aria-hidden="true"><use href="#i-pin"></use></svg>
+                        <input type="text" id="walk-place" class="place-input" maxlength="24" placeholder="街区地标（如：安福路 / 滨江）" />
+                      </label>
                       <button type="button" id="btn-add-photo" class="btn btn-quiet btn-sm">
                         <svg class="icon" aria-hidden="true"><use href="#i-camera"></use></svg>
                         <span>附一张路遇照</span>
                       </button>
                       <input type="file" id="walk-photo-input" accept="image/*" hidden />
                       <div id="walk-photo-preview" class="photo-preview" hidden>
-                        <img id="walk-photo-img" class="photo-preview-img" alt="路遇照片预览" />
+                        <img id="walk-photo-img" class="photo-preview-img" alt="路遇照片预览（点击查看大图）" title="点击查看大图" />
                         <button type="button" id="btn-remove-photo" class="photo-remove" aria-label="移除路遇照片" title="移除照片">
                           <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
                         </button>
@@ -623,6 +650,10 @@
         <section id="insights-panel" class="panel" aria-labelledby="insights-heading">
           <header class="panel-head">
             <div class="panel-title"><span class="panel-num">02</span><h3 id="insights-heading">漫游偏好画像</h3></div>
+            <button type="button" id="btn-open-poster" class="btn btn-secondary btn-sm">
+              <svg class="icon" aria-hidden="true"><use href="#i-sparkles"></use></svg>
+              <span>步履年鉴海报</span>
+            </button>
           </header>
           <div id="insights-body"></div>
         </section>
@@ -745,7 +776,7 @@
           <p class="about-text">
             <strong>步履盲盒</strong> · 把这一小时，交给城市与偶然。零依赖、无需登录、不收集任何个人信息。
           </p>
-          <p class="about-meta mono">v4.0 · 数据存储于浏览器 localStorage</p>
+          <p class="about-meta mono">v5.0 · 数据存储于浏览器 localStorage</p>
         </section>
       </section>
     </main>
@@ -853,10 +884,90 @@
       <ul class="shortcuts-list">
         <li><span>切换导航视图</span><kbd>1</kbd> – <kbd>4</kbd></li>
         <li><span>盲选今日漫游条件</span><kbd>R</kbd></li>
+        <li><span>进入沉浸漫游专注模式</span><kbd>F</kbd></li>
         <li><span>开始 / 暂停漫游计时</span><kbd>Space</kbd></li>
         <li><span>打开本快捷键面板</span><kbd>?</kbd></li>
         <li><span>关闭当前弹窗</span><kbd>Esc</kbd></li>
       </ul>
+    </div>
+  </div>
+
+  <!-- 沉浸漫游专注模式 -->
+  <div id="focus-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="focus-title" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-dialog modal-dialog--focus" role="document">
+      <header class="modal-head">
+        <div>
+          <span class="micro-label">IMMERSIVE WALK · 沉浸漫游专注模式</span>
+          <h3 id="focus-title" class="modal-title">《城市漫游》</h3>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal aria-label="退出沉浸漫游">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
+      </header>
+      <p id="focus-directive" class="focus-directive"></p>
+      <div class="focus-clock-wrap">
+        <span id="focus-clock" class="focus-clock mono">00:00</span>
+        <span id="focus-progress" class="focus-progress mono">0 / 4</span>
+      </div>
+      <ul id="focus-task-list" class="focus-task-list"></ul>
+      <footer class="focus-actions">
+        <button type="button" id="btn-focus-timer" class="btn btn-primary">
+          <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg><span>开始计时</span>
+        </button>
+        <button type="button" id="btn-focus-ambient" class="btn btn-secondary" aria-pressed="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-volume"></use></svg><span>开启音景</span>
+        </button>
+        <button type="button" id="btn-focus-stamp" class="btn btn-quiet">
+          <svg class="icon" aria-hidden="true"><use href="#i-stamp"></use></svg><span>盖章存档</span>
+        </button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- 步履年鉴海报 -->
+  <div id="poster-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="poster-modal-title" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-dialog modal-dialog--ticket" role="document">
+      <header class="modal-head">
+        <div>
+          <span class="micro-label">WALKING YEARBOOK · 步履年鉴海报</span>
+          <h3 id="poster-modal-title" class="modal-title">我的城市漫游年鉴</h3>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal aria-label="关闭年鉴海报">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
+      </header>
+      <div class="ticket-stage">
+        <canvas id="poster-canvas" width="1440" height="2000" aria-label="城市漫游年鉴海报预览图"></canvas>
+      </div>
+      <footer class="modal-foot">
+        <div id="poster-themes" class="ticket-themes" role="radiogroup" aria-label="海报主题">
+          <button type="button" role="radio" class="theme-swatch" data-poster-theme="paper" aria-label="暖纸"><i class="swatch swatch-paper"></i>暖纸</button>
+          <button type="button" role="radio" class="theme-swatch" data-poster-theme="night" aria-label="夜航"><i class="swatch swatch-night"></i>夜航</button>
+          <button type="button" role="radio" class="theme-swatch" data-poster-theme="forest" aria-label="苔原"><i class="swatch swatch-forest"></i>苔原</button>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btn-share-poster" class="btn btn-secondary btn-sm">
+            <svg class="icon" aria-hidden="true"><use href="#i-share"></use></svg><span>分享</span>
+          </button>
+          <button type="button" id="btn-download-poster" class="btn btn-primary btn-sm">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg><span>下载海报</span>
+          </button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- 路遇照片灯箱 -->
+  <div id="photo-modal" class="modal" role="dialog" aria-modal="true" aria-label="路遇照片大图预览" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-dialog modal-dialog--photo" role="document">
+      <button type="button" class="icon-btn photo-modal-close" data-close-modal aria-label="关闭大图">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+      </button>
+      <img id="photo-modal-img" class="photo-modal-img" alt="路遇照片大图" />
+      <p id="photo-modal-caption" class="photo-modal-caption"></p>
     </div>
   </div>
 

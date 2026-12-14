@@ -3,7 +3,7 @@
  * 策略：页面导航走「网络优先、失败回退缓存」；同源静态资源走「缓存优先、后台更新」。
  * 跨域请求（字体、天气接口）不拦截。
  */
-const VERSION = 'v4.0.0';
+const VERSION = 'v5.0.0';
 const CACHE = `citywalk-${VERSION}`;
 
 const PRECACHE = [
@@ -21,6 +21,9 @@ const PRECACHE = [
   './js/ambient.js',
   './js/photo.js',
   './js/share.js',
+  './js/route.js',
+  './js/focus-mode.js',
+  './js/poster.js',
   './js/data.js',
   './js/matcher.js',
   './js/compass.js',

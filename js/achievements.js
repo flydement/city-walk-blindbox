@@ -46,6 +46,9 @@ export function computeStats(archive = [], customTasks = []) {
     notes: 0,
     photos: 0,
     favorites: 0,
+    trackedWalks: 0,
+    trackedDistanceM: 0,
+    namedPlaces: 0,
     fullWalks: 0,
     daily: 0,
     weatherVariety: 0,
@@ -60,6 +63,7 @@ export function computeStats(archive = [], customTasks = []) {
   };
 
   const dailyKeys = new Set();
+  const placeSet = new Set();
 
   archive.forEach((walk) => {
     stats.walks += 1;
@@ -73,6 +77,11 @@ export function computeStats(archive = [], customTasks = []) {
     if (walk.note && walk.note.trim()) stats.notes += 1;
     if (walk.photo) stats.photos += 1;
     if (walk.favorite) stats.favorites += 1;
+    if (walk.route && Array.isArray(walk.route.points) && walk.route.points.length > 1) {
+      stats.trackedWalks += 1;
+      stats.trackedDistanceM += Number(walk.route.distanceM) || 0;
+    }
+    if (walk.place && walk.place.trim()) placeSet.add(walk.place.trim());
     if (walk.daily) dailyKeys.add(walk.dailyKey || walk.id);
 
     const config = walk.config || {};
@@ -86,6 +95,7 @@ export function computeStats(archive = [], customTasks = []) {
   });
 
   stats.daily = dailyKeys.size;
+  stats.namedPlaces = placeSet.size;
   stats.weatherVariety = Object.keys(stats.byWeather).length;
 
   const streaks = computeStreaks(stats.dayKeys);
@@ -126,6 +136,10 @@ export const ACHIEVEMENTS = [
   { id: 'century-tasks', name: '百项漫游', desc: '累计完成 100 项街头微任务', icon: 'trophy', target: 100, progress: (s) => s.tasks },
   { id: 'star-collector', name: '星标收藏家', desc: '在漫游足迹中收藏 10 次漫游', icon: 'star', target: 10, progress: (s) => s.favorites },
   { id: 'master-curator', name: '灵感工匠', desc: '在私藏任务池里收录 10 条任务', icon: 'heart', target: 10, progress: (s) => s.customTasks },
+  { id: 'route-mapper', name: '城市测绘师', desc: '记录 1 次真实步履轨迹', icon: 'route', target: 1, progress: (s) => s.trackedWalks },
+  { id: 'five-km', name: '五公里巡礼', desc: '累计记录真实步履轨迹满 5,000 米', icon: 'navigation', target: 5000, progress: (s) => s.trackedDistanceM },
+  { id: 'place-collector', name: '街区收藏家', desc: '在 5 个不同街区留下漫游地标', icon: 'pin', target: 5, progress: (s) => s.namedPlaces },
+  { id: 'note-master', name: '街头作家', desc: '累计写下 15 篇路遇笔记', icon: 'pen', target: 15, progress: (s) => s.notes },
 ];
 
 export function evaluateAchievements(stats) {

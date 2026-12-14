@@ -5,6 +5,7 @@
 import { getOptionMeta, getCategoryMeta } from './matcher.js';
 import { formatNumber, formatDurationCN } from './utils.js';
 import { loadPhotoImage } from './photo.js';
+import { fitRoutePoints, formatDistance } from './route.js';
 
 export const TICKET_THEMES = {
   paper: {
@@ -425,14 +426,15 @@ export async function renderTicket(canvas, walk, themeId = 'paper') {
   ctx.textAlign = 'center';
   ctx.fillText(walk.code, contentX + contentW - 89, cursorY - 1);
 
-  // 日期（+ 每日限定标记）
+  // 日期（+ 街区地标 + 每日限定标记）
   cursorY += 30;
   ctx.textAlign = 'left';
   ctx.fillStyle = theme.inkSoft;
   ctx.font = `400 17px ${SANS}`;
-  ctx.fillText(walk.dateStr, contentX, cursorY);
+  const dateLabel = walk.place ? `${walk.dateStr} · ${walk.place}` : walk.dateStr;
+  ctx.fillText(dateLabel, contentX, cursorY);
   if (walk.daily) {
-    const dateW = ctx.measureText(walk.dateStr).width;
+    const dateW = ctx.measureText(dateLabel).width;
     const tagX = contentX + dateW + 12;
     ctx.font = `600 13px ${SANS}`;
     const tagW = ctx.measureText('每日限定').width + 18;
@@ -521,9 +523,16 @@ export async function renderTicket(canvas, walk, themeId = 'paper') {
   ctx.font = `500 14px ${MONO}`;
   const stepsText = `EST. ${formatNumber(walk.estimatedSteps)} STEPS`;
   ctx.fillText(stepsText, textColX, cursorY + 120);
+  let metaCursorX = textColX + ctx.measureText(stepsText).width + 8;
   if (walk.elapsedSec >= 60) {
     ctx.fillStyle = theme.inkFaint;
-    ctx.fillText(`· ${formatDurationCN(walk.elapsedSec)}`, textColX + ctx.measureText(stepsText).width + 8, cursorY + 120);
+    const durLabel = `· ${formatDurationCN(walk.elapsedSec)}`;
+    ctx.fillText(durLabel, metaCursorX, cursorY + 120);
+    metaCursorX += ctx.measureText(durLabel).width + 8;
+  }
+  if (walk.route && walk.route.distanceM > 0) {
+    ctx.fillStyle = theme.accent;
+    ctx.fillText(`· GPS ${formatDistance(walk.route.distanceM)}`, metaCursorX, cursorY + 120);
   }
 
   // 任务清单（预计算总高度，防止长私藏任务标题与笔记区重叠）
@@ -639,6 +648,37 @@ export async function renderTicket(canvas, walk, themeId = 'paper') {
   ctx.fillText('VALID FOR ONE SERENDIPITOUS CITY WALK', contentX, stubY + 28);
   ctx.fillText(`SERIAL ${walk.code}  /  ${walk.stampDateStr}`, contentX, stubY + 52);
 
+  if (walk.route && Array.isArray(walk.route.points) && walk.route.points.length > 1) {
+    const rx = contentX + contentW - 318;
+    const ry = perfY + 32;
+    const rw = 94;
+    const rh = 68;
+    ctx.save();
+    ctx.strokeStyle = theme.line;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(rx, ry, rw, rh);
+    const pts = fitRoutePoints(walk.route.points, rw, rh, 10);
+    ctx.strokeStyle = theme.accent;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => {
+      if (i === 0) ctx.moveTo(rx + px, ry + py);
+      else ctx.lineTo(rx + px, ry + py);
+    });
+    ctx.stroke();
+    ctx.fillStyle = theme.sage;
+    ctx.beginPath();
+    ctx.arc(rx + pts[0][0], ry + pts[0][1], 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = theme.accent;
+    ctx.beginPath();
+    ctx.arc(rx + pts[pts.length - 1][0], ry + pts[pts.length - 1][1], 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   drawBarcode(ctx, contentX + contentW - 210, perfY + 34, 210, 66, walk.code + walk.id, theme.ink);
 
   ctx.restore();
@@ -660,10 +700,12 @@ export function canvasToBlob(canvas) {
 /** 文字版摘要：用于复制或系统分享 */
 export function buildWalkText(walk) {
   if (!walk) return '';
+  const placeSuffix = walk.place ? ` · ${walk.place}` : '';
+  const distSuffix = walk.route && walk.route.distanceM > 0 ? ` · 实测 ${formatDistance(walk.route.distanceM)}` : '';
   const lines = [
-    `步履盲盒 · ${walk.code}`,
+    `步履盲盒 · ${walk.code}${placeSuffix}`,
     `《${walk.title}》`,
-    `先向 ${walk.compass.directionName} ${walk.compass.degree}° 走 ${walk.compass.distance} 米 · 约 ${formatNumber(walk.estimatedSteps)} 步`,
+    `先向 ${walk.compass.directionName} ${walk.compass.degree}° 走 ${walk.compass.distance} 米 · 约 ${formatNumber(walk.estimatedSteps)} 步${distSuffix}`,
     '',
   ];
   walk.tasks.forEach((task) => {

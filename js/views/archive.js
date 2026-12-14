@@ -9,11 +9,14 @@ import { computeStats, evaluateAchievements } from '../achievements.js';
 import { showToast, bindRadioGroupKeys } from '../ui.js';
 import { openTicketModal } from '../ticket-modal.js';
 import { playClick, playTrophy } from '../sound.js';
+import { renderRouteSvg, formatDistance } from '../route.js';
 
 let query = '';
 let weatherFilter = 'all';
 let onlyFavorites = false;
 let onlyDaily = false;
+let onlyPhoto = false;
+let onlyRoute = false;
 let dateFilter = null;
 let sortOrder = 'desc';
 let editingNoteId = null;
@@ -65,6 +68,8 @@ export function mountArchive() {
     if (!btn) return;
     if (btn.dataset.quickFilter === 'favorites') onlyFavorites = !onlyFavorites;
     if (btn.dataset.quickFilter === 'daily') onlyDaily = !onlyDaily;
+    if (btn.dataset.quickFilter === 'photo') onlyPhoto = !onlyPhoto;
+    if (btn.dataset.quickFilter === 'route') onlyRoute = !onlyRoute;
     playClick();
     render();
   });
@@ -89,6 +94,8 @@ export function mountArchive() {
     weatherFilter = 'all';
     onlyFavorites = false;
     onlyDaily = false;
+    onlyPhoto = false;
+    onlyRoute = false;
     dateFilter = dayKey || null;
     if (search) search.value = '';
     syncClearBtn();
@@ -113,9 +120,11 @@ function matches(walk) {
   if (weatherFilter !== 'all' && walk.config.weather !== weatherFilter) return false;
   if (onlyFavorites && !walk.favorite) return false;
   if (onlyDaily && !walk.daily) return false;
+  if (onlyPhoto && !walk.photo) return false;
+  if (onlyRoute && !(walk.route && Array.isArray(walk.route.points) && walk.route.points.length > 1)) return false;
   if (dateFilter && walkDateKey(walk) !== dateFilter) return false;
   if (!query) return true;
-  const haystack = [walk.title, walk.code, walk.note, ...walk.tasks.map((t) => t.title)]
+  const haystack = [walk.title, walk.code, walk.place, walk.note, ...walk.tasks.map((t) => t.title)]
     .filter(Boolean)
     .join(' ')
     .toLowerCase();
@@ -150,6 +159,8 @@ function render() {
   if (quickFilters) {
     const favCount = all.filter((w) => w.favorite).length;
     const dailyCount = all.filter((w) => w.daily).length;
+    const photoCount = all.filter((w) => Boolean(w.photo)).length;
+    const routeCount = all.filter((w) => w.route && Array.isArray(w.route.points) && w.route.points.length > 1).length;
     const showQuick = all.length > 0;
     quickFilters.hidden = !showQuick;
     if (showQuick) {
@@ -160,6 +171,20 @@ function render() {
         <button type="button" class="filter-chip${onlyDaily ? ' is-active' : ''}" aria-pressed="${onlyDaily}" data-quick-filter="daily">
           ${icon('gift')}每日限定<span class="filter-chip-count">${dailyCount}</span>
         </button>
+        ${
+          photoCount > 0 || onlyPhoto
+            ? `<button type="button" class="filter-chip${onlyPhoto ? ' is-active' : ''}" aria-pressed="${onlyPhoto}" data-quick-filter="photo">
+                ${icon('camera')}含路遇照<span class="filter-chip-count">${photoCount}</span>
+              </button>`
+            : ''
+        }
+        ${
+          routeCount > 0 || onlyRoute
+            ? `<button type="button" class="filter-chip${onlyRoute ? ' is-active' : ''}" aria-pressed="${onlyRoute}" data-quick-filter="route">
+                ${icon('route')}含轨迹<span class="filter-chip-count">${routeCount}</span>
+              </button>`
+            : ''
+        }
         ${
           dateFilter
             ? `<button type="button" class="filter-chip is-active" data-clear-date-filter aria-label="清除日期筛选 ${escapeHtml(dateFilter)}">
@@ -189,7 +214,7 @@ function render() {
   }
 
   const visible = all.filter(matches);
-  const isFiltered = Boolean(query) || weatherFilter !== 'all' || onlyFavorites || onlyDaily || Boolean(dateFilter);
+  const isFiltered = Boolean(query) || weatherFilter !== 'all' || onlyFavorites || onlyDaily || onlyPhoto || onlyRoute || Boolean(dateFilter);
   if (summaryEl) {
     summaryEl.hidden = !isFiltered;
     if (isFiltered) summaryEl.textContent = `找到 ${visible.length} / ${all.length} 条漫游足迹`;
@@ -247,6 +272,7 @@ function renderCard(walk) {
       <div class="archive-card-top">
         <div class="archive-card-badges">
           <span class="walk-code">${escapeHtml(walk.code)}</span>
+          ${walk.place ? `<span class="badge badge-place">${icon('pin')}${escapeHtml(walk.place)}</span>` : ''}
           ${walk.daily ? '<span class="badge badge-daily">每日限定</span>' : ''}
         </div>
         <div class="archive-card-top-right">
@@ -278,8 +304,19 @@ function renderCard(walk) {
           .join('')}
       </ul>
       ${
-        walk.photo
-          ? `<figure class="archive-photo-wrap"><img class="archive-photo" src="${walk.photo}" alt="${escapeHtml(walk.code)} 的路遇照片" loading="lazy" /></figure>`
+        walk.photo || (walk.route && Array.isArray(walk.route.points) && walk.route.points.length > 1)
+          ? `<div class="archive-media-row">
+              ${
+                walk.photo
+                  ? `<button type="button" class="archive-photo-wrap" data-view-photo="${escapeHtml(walk.id)}" aria-label="查看大图：${escapeHtml(walk.code)} 的路遇照片"><img class="archive-photo" src="${walk.photo}" alt="${escapeHtml(walk.code)} 的路遇照片" loading="lazy" /></button>`
+                  : ''
+              }
+              ${
+                walk.route && Array.isArray(walk.route.points) && walk.route.points.length > 1
+                  ? `<div class="archive-route-wrap">${renderRouteSvg(walk.route, { width: 168, height: 76, compact: true })}<span class="archive-route-meta mono">GPS ${escapeHtml(formatDistance(walk.route.distanceM))}</span></div>`
+                  : ''
+              }
+            </div>`
           : ''
       }
       ${noteBlock}
@@ -401,6 +438,16 @@ function toggleFavorite(walkId) {
 }
 
 function handleListClick(event) {
+  const photoBtn = event.target.closest('[data-view-photo]');
+  if (photoBtn) {
+    const walk = state.archive.find((w) => w.id === photoBtn.dataset.viewPhoto);
+    if (walk && walk.photo) {
+      const caption = [walk.code, `《${walk.title}》`, walk.place].filter(Boolean).join(' · ');
+      emit('photo:open', { src: walk.photo, caption });
+    }
+    return;
+  }
+
   const favBtn = event.target.closest('[data-favorite-archive]');
   if (favBtn) {
     toggleFavorite(favBtn.dataset.favoriteArchive);
@@ -458,6 +505,8 @@ function handleListClick(event) {
     weatherFilter = 'all';
     onlyFavorites = false;
     onlyDaily = false;
+    onlyPhoto = false;
+    onlyRoute = false;
     dateFilter = null;
     const search = $('#archive-search');
     if (search) search.value = '';

@@ -5,9 +5,13 @@ import { $, $$, icon, escapeHtml, on, emit, dateKey, walkDateKey, formatNumber, 
 import { state, persist, exportBackup, importBackup, clearAllData } from '../store.js';
 import { getOptionMeta } from '../matcher.js';
 import { computeStats, evaluateAchievements } from '../achievements.js';
-import { showToast, confirmDialog, bindRadioGroupKeys } from '../ui.js';
+import { showToast, confirmDialog, bindRadioGroupKeys, openModal, bindModal } from '../ui.js';
+import { renderYearbookPoster } from '../poster.js';
+import { canvasToBlob } from '../ticket.js';
+import { formatDistance } from '../route.js';
 
 let importMode = 'replace';
+let posterTheme = 'paper';
 
 export function mountProfile() {
   $$('.segmented[data-setting]').forEach((group) => {
@@ -47,6 +51,8 @@ export function mountProfile() {
     emit('archive:filter-date', jumpBtn.dataset.jumpDate);
     emit('nav:goto', 'archive');
   });
+
+  mountPosterModal();
 
   on('archive:changed', () => {
     if (state.currentView === 'profile') render();
@@ -252,6 +258,9 @@ function formatBadgeProgress(badge) {
   if (badge.id === 'slow-walker') {
     return `${formatNumber(Math.round(badge.value / 60))} / ${formatNumber(Math.round(badge.target / 60))} 分钟`;
   }
+  if (badge.id === 'five-km') {
+    return `${formatDistance(badge.value)} / 5.00 km`;
+  }
   return `${formatNumber(badge.value)} / ${formatNumber(badge.target)}`;
 }
 
@@ -337,11 +346,13 @@ function handleExportMarkdown() {
     const budget = getOptionMeta('budget', walk.config.budget).label;
     const favMark = walk.favorite ? ' ★' : '';
     const dailyMark = walk.daily ? '（每日限定）' : '';
-    lines.push(`## ${walk.code} · 《${walk.title}》${favMark}${dailyMark}`);
+    const placeMark = walk.place ? ` · ${walk.place}` : '';
+    lines.push(`## ${walk.code} · 《${walk.title}》${placeMark}${favMark}${dailyMark}`);
     lines.push('');
     lines.push(
       `- **日期**：${walk.dateStr || walk.stampDateStr || ''}` +
-        (walk.elapsedSec > 0 ? ` · 用时 ${formatDurationCN(walk.elapsedSec)}` : '')
+        (walk.elapsedSec > 0 ? ` · 用时 ${formatDurationCN(walk.elapsedSec)}` : '') +
+        (walk.route && walk.route.distanceM > 0 ? ` · GPS 轨迹 ${formatDistance(walk.route.distanceM)}` : '')
     );
     lines.push(`- **条件**：${duration} · ${weather} · ${mood} · ${budget}`);
     lines.push(`- **起步方向**：先向 ${walk.compass.directionName} ${walk.compass.degree}° 走 ${walk.compass.distance} 米`);
@@ -431,5 +442,79 @@ async function handleClear() {
       importBackup(snapshot, 'replace');
       emit('app:refresh');
     },
+  });
+}
+
+// ============================================================================
+// 步履年鉴海报
+// ============================================================================
+function syncPosterThemeButtons() {
+  $$('[data-poster-theme]').forEach((btn) => {
+    btn.setAttribute('aria-checked', String(btn.dataset.posterTheme === posterTheme));
+  });
+}
+
+async function drawPoster() {
+  const canvas = $('#poster-canvas');
+  if (!canvas) return;
+  const stats = computeStats(state.archive, state.customTasks);
+  const badges = evaluateAchievements(stats);
+  await renderYearbookPoster(canvas, { stats, badges, archive: state.archive }, posterTheme);
+}
+
+function mountPosterModal() {
+  const modal = $('#poster-modal');
+  if (!modal) return;
+  bindModal(modal);
+
+  const themeGroup = $('#poster-themes');
+  bindRadioGroupKeys(themeGroup, '[data-poster-theme]');
+  $$('[data-poster-theme]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      posterTheme = btn.dataset.posterTheme;
+      syncPosterThemeButtons();
+      drawPoster();
+    });
+  });
+
+  $('#btn-open-poster')?.addEventListener('click', async () => {
+    syncPosterThemeButtons();
+    openModal(modal);
+    await drawPoster();
+  });
+
+  $('#btn-download-poster')?.addEventListener('click', async () => {
+    const canvas = $('#poster-canvas');
+    if (!canvas) return;
+    try {
+      const blob = await canvasToBlob(canvas);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.download = `city-walk-yearbook-${dateKey()}.png`;
+      link.href = url;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 3000);
+      showToast('已保存步履年鉴海报', { iconName: 'download' });
+    } catch {
+      showToast('海报导出失败，请长按图片保存', { iconName: 'info' });
+    }
+  });
+
+  $('#btn-share-poster')?.addEventListener('click', async () => {
+    const canvas = $('#poster-canvas');
+    if (!canvas) return;
+    try {
+      const blob = await canvasToBlob(canvas);
+      const file = new File([blob], `city-walk-yearbook-${dateKey()}.png`, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: '步履盲盒 · 城市步履年鉴' });
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+    showToast('当前浏览器不支持图片直享，请点击下载保存', { iconName: 'info' });
   });
 }

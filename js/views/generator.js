@@ -47,6 +47,8 @@ import {
   stopAmbient,
   setAmbientScene,
 } from '../ambient.js';
+import { startRouteTracking, stopRouteTracking, isRouteTracking, renderRouteSvg, formatDistance } from '../route.js';
+import { mountFocusMode, openFocusMode, syncFocusClock, syncFocusMode } from '../focus-mode.js';
 import { openTicketModal } from '../ticket-modal.js';
 
 const OPTION_ICONS = {
@@ -115,6 +117,15 @@ export function mountGenerator() {
   bindConfigurator();
   bindScript();
   bindDaily();
+  mountFocusMode({
+    onToggleTimer: () => $('#btn-timer-toggle')?.click(),
+    onToggleTask: (idx, checked) => toggleTask(idx, checked),
+    onStamp: () => {
+      flushNoteIfDirty();
+      sealWalk();
+    },
+    getTimerState: () => ({ elapsed: timer.elapsed, running: timer.running }),
+  });
 
   $('#btn-jump-script')?.addEventListener('click', () => {
     $('#script-section')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
@@ -131,10 +142,14 @@ export function mountGenerator() {
     flushTimerIfRunning();
     flushNoteIfDirty();
     stopAmbient();
+    stopRouteTracking();
   });
   on('view:changed', ({ to }) => {
     if (to !== 'generator' && isLiveHeadingActive()) stopLive();
-    if (to === 'generator' && state.activeWalk) renderNote();
+    if (to === 'generator' && state.activeWalk) {
+      renderNote();
+      renderRouteCard();
+    }
   });
   on('config:apply', (cfg) => {
     if (!cfg || typeof cfg !== 'object') return;
@@ -151,6 +166,7 @@ export function mountGenerator() {
   });
   on('walk:load-shared', (sharedWalk) => {
     if (!sharedWalk) return;
+    stopRouteTracking();
     state.activeWalk = sharedWalk;
     if (sharedWalk.config) state.config = { ...state.config, ...sharedWalk.config };
     persist.activeWalk();
@@ -163,6 +179,9 @@ export function mountGenerator() {
   on('shortcut:random', () => {
     randomizeConfig();
     playClick();
+  });
+  on('shortcut:focus', () => {
+    if (state.activeWalk) openFocusMode();
   });
   on('shortcut:timer', () => {
     $('#btn-timer-toggle')?.click();
@@ -471,6 +490,7 @@ async function unbox({ daily = false, lockedByCategory = null } = {}) {
 
   const keptCount = !daily && lockedByCategory ? lockedByCategory.size : 0;
   const reveal = () => {
+    stopRouteTracking();
     state.activeWalk = walk;
     persist.activeWalk();
     renderWalkScript({ animateCompass: true, animateStamp: false });
@@ -560,9 +580,11 @@ function renderWalkScript({ animateCompass = false, animateStamp = false } = {})
 
   renderTasks();
   renderNote();
+  renderRouteCard();
   renderStamp({ animate: animateStamp });
   updateFinishButton();
   renderActiveBanner();
+  syncFocusMode();
 
   if (liveHeading !== null) updateLiveHint();
 }
@@ -651,8 +673,49 @@ function renderNote() {
   if (!walk || !input) return;
   const text = walk.note || '';
   if (input.value !== text) input.value = text;
+  const placeInput = $('#walk-place');
+  if (placeInput && placeInput.value !== (walk.place || '')) {
+    placeInput.value = walk.place || '';
+  }
   updateNoteCount(text.length);
   renderPhotoPreview();
+}
+
+function renderRouteCard() {
+  const walk = state.activeWalk;
+  const preview = $('#route-preview');
+  const meta = $('#route-meta');
+  const toggleBtn = $('#btn-route-toggle');
+  const clearBtn = $('#btn-route-clear');
+  if (!walk || !preview) return;
+
+  const tracking = isRouteTracking();
+  const hasPoints = Boolean(walk.route && Array.isArray(walk.route.points) && walk.route.points.length > 0);
+
+  if (hasPoints) {
+    preview.innerHTML = renderRouteSvg(walk.route, { width: 220, height: 88 });
+    preview.classList.add('has-route');
+  } else {
+    preview.innerHTML = `<span class="route-empty">${tracking ? '正在等待 GPS 定位信号…' : '开启后仅在本地绘制极简路线，不保存经纬度'}</span>`;
+    preview.classList.remove('has-route');
+  }
+
+  if (meta) {
+    meta.textContent = hasPoints
+      ? `已记录 ${formatDistance(walk.route.distanceM)} · ${walk.route.points.length} 个折点`
+      : tracking
+        ? '轨迹记录中…'
+        : '未开启轨迹记录';
+  }
+
+  if (toggleBtn) {
+    toggleBtn.setAttribute('aria-pressed', String(tracking));
+    toggleBtn.innerHTML = tracking
+      ? `${icon('pause')}<span>停止记录</span>`
+      : `${icon('route')}<span>${hasPoints ? '继续记录' : '记录轨迹'}</span>`;
+  }
+
+  if (clearBtn) clearBtn.hidden = !hasPoints;
 }
 
 function renderPhotoPreview() {
@@ -702,6 +765,7 @@ function updateTimerUI(sec, targetSec) {
   const text = $('#timer-text');
   if (text) text.textContent = clock;
   if (timer.running) document.title = `${clock} · 步履盲盒`;
+  syncFocusClock(sec, timer.running);
 
   const ratio = targetSec > 0 ? Math.min(1, sec / targetSec) : 0;
   const ring = $('#timer-ring-fill');
@@ -766,9 +830,11 @@ function sealWalk({ auto = false } = {}) {
   );
 
   timer.pause();
+  stopRouteTracking();
   lastSavedSec = Math.floor(timer.elapsed);
   walk.elapsedSec = lastSavedSec;
   updateTimerButton();
+  renderRouteCard();
 
   walk.stamped = true;
   walk.stampedAt = walk.stampedAt || new Date().toISOString();
@@ -1019,6 +1085,79 @@ function bindScript() {
     renderPhotoPreview();
     playClick();
     showToast('已移除路遇照片', { iconName: 'trash', duration: 2200 });
+  });
+  $('#walk-photo-img')?.addEventListener('click', () => {
+    const walk = state.activeWalk;
+    if (!walk || !walk.photo) return;
+    const caption = [walk.code, `《${walk.title}》`, walk.place].filter(Boolean).join(' · ');
+    emit('photo:open', { src: walk.photo, caption });
+  });
+
+  const debouncedSavePlace = debounce(() => {
+    if (!state.activeWalk) return;
+    persist.activeWalk();
+    syncToArchive();
+  }, 300);
+  $('#walk-place')?.addEventListener('input', (event) => {
+    const walk = state.activeWalk;
+    if (!walk) return;
+    walk.place = event.target.value.trim().slice(0, 24);
+    debouncedSavePlace();
+  });
+
+  $('#btn-route-toggle')?.addEventListener('click', () => {
+    const walk = state.activeWalk;
+    if (!walk) return;
+    if (isRouteTracking()) {
+      stopRouteTracking();
+      playClick();
+      renderRouteCard();
+      showToast('已暂停步履轨迹记录', { iconName: 'route', duration: 2200 });
+      return;
+    }
+    const ok = startRouteTracking({
+      existingRoute: walk.route,
+      onUpdate: (routeData) => {
+        if (!state.activeWalk || state.activeWalk.id !== walk.id) return;
+        state.activeWalk.route = routeData;
+        persist.activeWalk();
+        syncToArchive();
+        renderRouteCard();
+      },
+      onError: (code) => {
+        renderRouteCard();
+        const msg =
+          code === 'denied'
+            ? '未获得定位权限，无法记录步履轨迹'
+            : code === 'unsupported'
+              ? '当前浏览器不支持定位功能'
+              : '暂时无法获取定位信号，请在室外重试';
+        showToast(msg, { iconName: 'info' });
+      },
+    });
+    if (ok) {
+      playClick();
+      renderRouteCard();
+      showToast('已开启本地轨迹记录（仅保存相对路径）', { iconName: 'route', duration: 3000 });
+    }
+  });
+
+  $('#btn-route-clear')?.addEventListener('click', () => {
+    const walk = state.activeWalk;
+    if (!walk || !walk.route) return;
+    stopRouteTracking();
+    walk.route = null;
+    persist.activeWalk();
+    syncToArchive();
+    renderRouteCard();
+    playClick();
+    showToast('已清除本次轨迹记录', { iconName: 'trash', duration: 2200 });
+  });
+
+  $('#btn-focus-mode')?.addEventListener('click', () => {
+    if (!state.activeWalk) return;
+    playClick();
+    openFocusMode();
   });
 
   $('#ambient-scenes')?.addEventListener('click', (event) => {

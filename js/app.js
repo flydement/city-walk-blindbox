@@ -183,11 +183,28 @@ function bindShortcuts() {
     if (state.currentView === 'generator') {
       if (event.key === 'r' || event.key === 'R') {
         emit('shortcut:random');
+      } else if ((event.key === 'f' || event.key === 'F') && state.activeWalk) {
+        event.preventDefault();
+        emit('shortcut:focus');
       } else if (event.key === ' ' && state.activeWalk) {
         event.preventDefault();
         emit('shortcut:timer');
       }
     }
+  });
+}
+
+function bindPhotoLightbox() {
+  const modal = $('#photo-modal');
+  const img = $('#photo-modal-img');
+  const caption = $('#photo-modal-caption');
+  if (!modal || !img) return;
+  bindModal(modal);
+  on('photo:open', ({ src, caption: text }) => {
+    if (!src) return;
+    img.src = src;
+    if (caption) caption.textContent = text || '';
+    openModal(modal);
   });
 }
 
@@ -221,6 +238,7 @@ function init() {
   bindNavigation();
   bindTheme();
   bindShortcuts();
+  bindPhotoLightbox();
   updateCounters();
   switchView(viewFromHash(), { updateHash: false, scroll: false });
   setupPwa();

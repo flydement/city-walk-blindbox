@@ -3,6 +3,7 @@
  * 状态与本地持久化（localStorage）。沿用旧版存储键，老用户数据可直接升级。
  */
 import { emit } from './utils.js';
+import { normalizeRoute } from './route.js';
 
 export const STORAGE_KEYS = {
   CUSTOM_TASKS: 'citywalk_custom_tasks_v1',
@@ -71,7 +72,9 @@ function normalizeWalk(walk) {
     ...walk,
     config: { ...DEFAULT_CONFIG, ...(walk.config && typeof walk.config === 'object' ? walk.config : {}) },
     note: typeof walk.note === 'string' ? walk.note : '',
+    place: typeof walk.place === 'string' ? walk.place.trim().slice(0, 24) : '',
     photo: typeof walk.photo === 'string' && walk.photo.startsWith('data:image/') ? walk.photo : null,
+    route: normalizeRoute(walk.route),
     stamped: Boolean(walk.stamped),
     stampedAt: walk.stampedAt || null,
     favorite: Boolean(walk.favorite),

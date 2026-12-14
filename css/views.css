@@ -1118,6 +1118,209 @@
   }
 }
 
+.badge-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.badge-place .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.archive-media-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.archive-photo-wrap {
+  cursor: zoom-in;
+  transition: transform 0.2s var(--ease-out);
+}
+
+.archive-photo-wrap:hover {
+  transform: rotate(0deg) scale(1.03);
+}
+
+.archive-route-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper-3);
+  min-width: 146px;
+}
+
+.archive-route-wrap .route-svg {
+  width: 146px;
+  height: 66px;
+}
+
+.archive-route-meta {
+  font-size: 0.68rem;
+  color: var(--ink-3);
+}
+
+#poster-canvas {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  filter: drop-shadow(0 10px 22px rgba(30, 29, 26, 0.2));
+}
+
+.modal-dialog--focus {
+  width: min(560px, 94vw);
+  max-height: 92vh;
+  overflow: auto;
+  padding: 22px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.focus-directive {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  color: var(--ink-2);
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--paper-3);
+  border: 1px solid var(--line);
+}
+
+.focus-clock-wrap {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--paper-2);
+  border: 1px solid var(--line-strong);
+}
+
+.focus-clock {
+  font-size: clamp(2.2rem, 6vw, 3rem);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.focus-progress {
+  font-size: 0.92rem;
+  color: var(--sage);
+  font-weight: 600;
+}
+
+.focus-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.focus-task {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper-2);
+  transition: background-color 0.16s ease, opacity 0.16s ease;
+}
+
+.focus-task.is-done {
+  background: var(--paper-3);
+  opacity: 0.72;
+}
+
+.focus-task-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+
+.focus-task-check {
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  accent-color: var(--sage);
+  flex: none;
+  cursor: pointer;
+}
+
+.focus-task-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.focus-task-text small {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--accent-strong);
+}
+
+.focus-task-text strong {
+  font-family: var(--font-serif);
+  font-size: 0.98rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.focus-task.is-done .focus-task-text strong {
+  text-decoration: line-through;
+  color: var(--ink-3);
+}
+
+.focus-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  padding-top: 6px;
+}
+
+.modal-dialog--photo {
+  position: relative;
+  width: min(640px, 94vw);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  background: var(--paper-2);
+}
+
+.photo-modal-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: var(--paper-2);
+  box-shadow: var(--shadow-sm);
+}
+
+.photo-modal-img {
+  display: block;
+  max-width: 100%;
+  max-height: 74vh;
+  border-radius: var(--radius-sm);
+  object-fit: contain;
+}
+
+.photo-modal-caption {
+  font-family: var(--font-serif);
+  font-size: 0.92rem;
+  color: var(--ink-2);
+  text-align: center;
+}
+
 /* ==========================================================================
    响应式
    ========================================================================== */
